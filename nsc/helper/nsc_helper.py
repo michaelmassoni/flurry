@@ -2,14 +2,17 @@
 """nsc-helper: the only part of Nix Software Center that runs as root, through pkexec.
 
 It does two things and nothing else:
-  rebuild [--flake PATH#NAME]   run `nixos-rebuild switch`
-  write-config PATH             replace a .nix file under /etc/nixos with stdin
+  switch STOREPATH   make an already built NixOS system the current one (as `nixos-rebuild
+                     switch` does after building)
+  write-config PATH  replace a .nix file under /etc/nixos with stdin
 
-It imports nothing from the app, so it can't be made to run the app's code as root.
+The app builds the system as the user, so root never evaluates the user's configuration.
+This file imports nothing from the app, so it can't be made to run the app's code as root.
 """
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,7 +20,8 @@ from pathlib import Path
 
 PATH = "/run/wrappers/bin:/run/current-system/sw/bin"
 ETC_NIXOS = Path("/etc/nixos")
-_HOST = re.compile(r"^[A-Za-z0-9_.\-]+$")
+SYSTEM_PROFILE = "/nix/var/nix/profiles/system"
+_STORE_PATH = re.compile(r"^/nix/store/[0-9a-df-np-sv-z]{32}-[A-Za-z0-9+._?=-]+$")
 
 
 def fail(msg: str) -> None:
@@ -25,19 +29,28 @@ def fail(msg: str) -> None:
     sys.exit(2)
 
 
-def rebuild(args: list[str]) -> int:
-    argv = ["nixos-rebuild", "switch"]
-    if args:
-        if len(args) != 2 or args[0] != "--flake":
-            fail("usage: rebuild [--flake PATH#NAME]")
-        path, _, host = args[1].partition("#")
-        flake = Path(path)
-        if not flake.is_absolute() or not (flake / "flake.nix").is_file():
-            fail(f"not a flake directory: {path}")
-        if host and not _HOST.match(host):
-            fail(f"bad configuration name: {host}")
-        argv += ["--flake", f"{flake.resolve()}#{host}" if host else str(flake.resolve())]
+def switch(args: list[str]) -> int:
+    if len(args) != 1:
+        fail("usage: switch STOREPATH")
+    system = os.path.realpath(args[0])
+    if not _STORE_PATH.match(system):
+        fail(f"not a store path: {args[0]}")
+    activate = Path(system, "bin", "switch-to-configuration")
+    if not activate.is_file() or not Path(system, "nixos-version").is_file():
+        fail(f"not a NixOS system: {system}")
     env = {"PATH": PATH, "LANG": os.environ.get("LANG", "C.UTF-8")}
+    # Record it as the newest system generation, then activate it and update the boot menu
+    code = subprocess.run(["nix-env", "--profile", SYSTEM_PROFILE, "--set", system], env=env).returncode
+    if code != 0:
+        return code
+    argv = [str(activate), "switch"]
+    if shutil.which("systemd-run", path=PATH):
+        # As nixos-rebuild does: run it as its own unit, so restarting services can't kill it
+        argv = [
+            "systemd-run", "-E", "LOCALE_ARCHIVE", "-E", "NIXOS_INSTALL_BOOTLOADER", "--collect",
+            "--no-ask-password", "--pipe", "--quiet", "--service-type=exec",
+            "--unit=nsc-switch-to-configuration", "--wait", *argv,
+        ]
     return subprocess.run(argv, env=env).returncode
 
 
@@ -69,10 +82,10 @@ def main() -> None:
     if os.geteuid() != 0:
         fail("must be run as root (through pkexec)")
     if len(sys.argv) < 2:
-        fail("usage: nsc-helper rebuild|write-config ...")
+        fail("usage: nsc-helper switch|write-config ...")
     command, args = sys.argv[1], sys.argv[2:]
-    if command == "rebuild":
-        sys.exit(rebuild(args))
+    if command == "switch":
+        sys.exit(switch(args))
     if command == "write-config":
         sys.exit(write_config(args))
     fail(f"unknown command: {command}")

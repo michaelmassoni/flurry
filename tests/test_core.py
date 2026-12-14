@@ -107,7 +107,7 @@ def test_system_install_job_restores_config_when_rebuild_fails(tmp_path, monkeyp
     original = "{ pkgs, ... }: {\n  environment.systemPackages = with pkgs; [\n    git\n  ];\n}\n"
     cfg.write_text(original)
     monkeypatch.setattr(actions.configedit, "_nix_parses", lambda _t: None)
-    monkeypatch.setattr(actions, "_rebuild_step", lambda _s: actions.Step("rebuild", argv=_py("import sys; sys.exit(1)")))
+    monkeypatch.setattr(actions, "_rebuild_steps", lambda _s: [actions.Step("rebuild", argv=_py("import sys; sys.exit(1)"))])
     job = actions.install_system("hello", settings.Settings(system_config=cfg))
     seen = []
     job.steps[0].func, write = (lambda: (write(), seen.append(cfg.read_text()))), job.steps[0].func
@@ -118,8 +118,12 @@ def test_system_install_job_restores_config_when_rebuild_fails(tmp_path, monkeyp
 
 def test_job_descriptions():
     s = settings.Settings(flake=Path("/home/u/cfg"), flake_host="box")
-    job = actions.rebuild(s)
-    assert job.describe()[0].endswith("rebuild --flake /home/u/cfg#box")
+    lines = actions.rebuild(s).describe()
+    # Built as the user, switched as root
+    assert lines[0].startswith("Build the new system: nix build --out-link ")
+    assert lines[0].endswith('/home/u/cfg#nixosConfigurations."box".config.system.build.toplevel')
+    assert lines[1].startswith("Switch to the new system (asks for your password): pkexec ")
+    assert " switch $(readlink " in lines[1]
     assert actions.install_user("steam", unfree=True).describe() == [
         "Install steam for your user: NIXPKGS_ALLOW_UNFREE=1 nix profile install --impure nixpkgs#steam"
     ]
@@ -129,5 +133,25 @@ def test_job_descriptions():
 
 def test_helper_refuses_without_root():
     helper = Path(actions.HELPER)
-    result = subprocess.run([sys.executable, str(helper), "rebuild"], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(helper), "switch", "/nix/store/x"], capture_output=True, text=True)
     assert result.returncode == 2 and "root" in result.stderr
+
+
+def test_pkexec_gets_a_valid_shell(monkeypatch):
+    monkeypatch.setattr(actions, "_valid_shells", lambda: {"/bin/sh", "/run/current-system/sw/bin/fish"})
+    login = type("pw", (), {"pw_shell": "/run/current-system/sw/bin/fish"})()
+    monkeypatch.setattr(actions.pwd, "getpwuid", lambda _uid: login)
+    # Inside `nix develop`: a store bash that isn't in /etc/shells
+    env = actions._pkexec_env({"SHELL": "/nix/store/x-bash/bin/bash", "PATH": "/bin"})
+    assert env == {"SHELL": "/run/current-system/sw/bin/fish", "PATH": "/bin"}
+    assert actions._pkexec_env({"SHELL": "/bin/sh"})["SHELL"] == "/bin/sh"
+    login.pw_shell = "/nix/store/y-zsh/bin/zsh"
+    assert "SHELL" not in actions._pkexec_env({"SHELL": "/nix/store/x-bash/bin/bash"})
+
+
+def test_switch_needs_a_built_system(tmp_path, monkeypatch):
+    monkeypatch.setattr(actions.paths, "cache_dir", lambda: tmp_path)
+    with pytest.raises(actions.ActionError, match="wasn't built"):
+        actions._switch_argv()
+    (tmp_path / "new-system").symlink_to("/nix/store/" + "a" * 32 + "-nixos-system-box-27.05")
+    assert actions._switch_argv()[-2:] == ["switch", "/nix/store/" + "a" * 32 + "-nixos-system-box-27.05"]

@@ -7,6 +7,8 @@ Only the rebuild and writing a root-owned configuration run as root, through nsc
 """
 
 import os
+import pwd
+import socket
 import subprocess
 import sys
 import threading
@@ -14,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import configedit
+from . import configedit, paths
 from .settings import Settings
 
 Output = Callable[[str], None]
@@ -28,15 +30,19 @@ class ActionError(Exception):
 @dataclass
 class Step:
     description: str
-    argv: list[str] | None = None
+    # The command, or a function giving it when the step runs (for what earlier steps produce)
+    argv: list[str] | Callable[[], list[str]] | None = None
     env: dict[str, str] | None = None
     stdin: str | None = None
     func: Callable[[], None] | None = None
     undo: Callable[[], None] | None = None  # run if a later step fails
+    shown: str | None = None  # how to describe a computed command before it runs
 
     def command_line(self) -> str:
         if self.argv is None:
             return "(edit)"
+        if callable(self.argv):
+            return self.shown or "(computed)"
         env = " ".join(f"{k}={v}" for k, v in (self.env or {}).items())
         return (env + " " if env else "") + " ".join(self.argv)
 
@@ -81,9 +87,12 @@ class Job:
         if step.func is not None:
             step.func()
             return True
+        argv = step.argv() if callable(step.argv) else step.argv
         env = {**os.environ, **(step.env or {})}
+        if argv[0] == "pkexec":
+            env = _pkexec_env(env)
         self._proc = subprocess.Popen(
-            step.argv,
+            argv,
             stdin=subprocess.PIPE if step.stdin is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -99,7 +108,7 @@ class Job:
         code = self._proc.wait()
         self._proc = None
         if code != 0:
-            output(f"error: {step.argv[0]} exited with status {code}")
+            output(f"error: {argv[0]} exited with status {code}")
         return code == 0
 
     def _undo(self, done: list[Step], output: Output) -> None:
@@ -113,6 +122,32 @@ class Job:
                 output(f"error: could not undo: {e}")
 
 
+def _valid_shells() -> set[str]:
+    try:
+        lines = Path("/etc/shells").read_text().splitlines()
+    except OSError:
+        return set()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+def _pkexec_env(env: dict[str, str]) -> dict[str, str]:
+    """pkexec refuses to run when $SHELL isn't listed in /etc/shells, which happens inside
+    `nix develop` and other wrappers. Use the user's login shell instead, or no $SHELL."""
+    env = dict(env)
+    shells = _valid_shells()
+    if env.get("SHELL") in shells:
+        return env
+    try:
+        login = pwd.getpwuid(os.getuid()).pw_shell
+    except KeyError:
+        login = ""
+    if login in shells:
+        env["SHELL"] = login
+    else:
+        env.pop("SHELL", None)
+    return env
+
+
 def _helper(*args: str) -> list[str]:
     """The root helper through pkexec. The package sets NSC_HELPER to its wrapped copy."""
     helper = os.environ.get("NSC_HELPER")
@@ -120,16 +155,54 @@ def _helper(*args: str) -> list[str]:
     return ["pkexec", *base, *args]
 
 
-def _rebuild_step(settings: Settings) -> Step:
-    args = ["rebuild"] + (["--flake", settings.flake_ref] if settings.flake_ref else [])
-    return Step("Rebuild the system (asks for your password)", argv=_helper(*args))
+def system_link() -> Path:
+    """Where the newly built system is linked. The link keeps it from being garbage collected
+    between building it and switching to it."""
+    return paths.cache_dir() / "new-system"
+
+
+def _build_argv(settings: Settings) -> list[str]:
+    link = str(system_link())
+    if settings.flake is not None:
+        host = settings.flake_host or socket.gethostname()
+        target = f'{settings.flake}#nixosConfigurations."{host}".config.system.build.toplevel'
+        return ["nix", "build", "--out-link", link, target]
+    return ["nix-build", "<nixpkgs/nixos>", "--attr", "system", "--out-link", link]
+
+
+def _switch_argv() -> list[str]:
+    target = system_link().resolve()
+    if not str(target).startswith("/nix/store/"):
+        raise ActionError("The new system wasn't built")
+    return _helper("switch", str(target))
+
+
+def _rebuild_steps(settings: Settings) -> list[Step]:
+    """Build the new system as the user, then switch to it as root.
+
+    Building as root would mean root evaluating the user's configuration, which Nix refuses for
+    a Git repository owned by someone else (and which root shouldn't need to do anyway).
+    """
+    paths.cache_dir().mkdir(parents=True, exist_ok=True)
+    return [
+        Step("Build the new system", argv=_build_argv(settings)),
+        Step(
+            "Switch to the new system (asks for your password)",
+            argv=_switch_argv,
+            shown=" ".join(_helper("switch", f"$(readlink {system_link()})")),
+        ),
+        Step("Clean up", func=lambda: system_link().unlink(missing_ok=True)),
+    ]
 
 
 def _write_file(path: Path, text: str) -> None:
     if os.access(path, os.W_OK) and os.access(path.parent, os.W_OK):
         configedit.write(path, text)
         return
-    result = subprocess.run(_helper("write-config", str(path)), input=text, text=True, capture_output=True)
+    result = subprocess.run(
+        _helper("write-config", str(path)), input=text, text=True, capture_output=True,
+        env=_pkexec_env(dict(os.environ)),
+    )
     if result.returncode != 0:
         raise ActionError(result.stderr.strip() or f"Could not write {path}")
 
@@ -179,7 +252,7 @@ def _edit_config_job(title: str, description: str, settings: Settings, edit: Cal
         title,
         [
             Step(description, func=lambda: _write_file(path, new), undo=lambda: _write_file(path, old)),
-            _rebuild_step(settings),
+            *_rebuild_steps(settings),
         ],
     )
 
@@ -212,13 +285,13 @@ def update_system(settings: Settings) -> Job:
                 argv=["nix", "flake", "update", "--flake", str(settings.flake)],
                 undo=(lambda: _write_file(lock, old_lock)) if old_lock is not None else None,
             ),
-            _rebuild_step(settings),
+            *_rebuild_steps(settings),
         ],
     )
 
 
 def rebuild(settings: Settings) -> Job:
-    return Job("Rebuild the system", [_rebuild_step(settings)])
+    return Job("Rebuild the system", _rebuild_steps(settings))
 
 
 # ---- Flatpak ----
