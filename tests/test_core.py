@@ -1,0 +1,133 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from nsc.core import actions, installed, settings, updates, versions
+from nsc.core.installed import ProfilePackage, SystemPackage
+
+
+@pytest.mark.parametrize(
+    "a,b,expected",
+    [
+        ("1.0", "1.0", 0),
+        ("1.0", "1.0.1", -1),
+        ("2.0", "10.0", -1),
+        ("1.0pre1", "1.0", -1),
+        ("1.0", "1.0a", -1),
+        ("162.0", "153.9.0esr", 1),
+        ("2026.11.0", "2026.2.1", 1),
+        ("0-unstable-2026-07-25", "0-unstable-2026-08-01", -1),
+    ],
+)
+def test_compare_versions(a, b, expected):
+    assert versions.compare(a, b) == expected
+    assert versions.compare(b, a) == -expected
+
+
+def test_store_names():
+    assert versions.store_name("/nix/store/7x9kww2n9j030vzhl8nv69n276qprc3n-vim-9.2.1252-xxd") == "vim-9.2.1252-xxd"
+    assert versions.split_name("firefox-162.0") == ("firefox", "162.0")
+    assert versions.split_name("gnome-text-editor-51.0") == ("gnome-text-editor", "51.0")
+    names = ["vim-9.2.1252-xxd", "vim-9.2.1252", "vimix-1.0", "python3.14-yubikey-manager-5.9.2", "gnused-4.10-info"]
+    assert versions.version_for("vim", names) == "9.2.1252"
+    assert versions.version_for("yubikey-manager", names) == "5.9.2"
+    assert versions.version_for("gnused", names) == "4.10"
+    assert versions.version_for("missing", names) is None
+
+
+def test_settings_from_old_file(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "systemconfig": "/home/u/nixos-config/configuration.nix",
+        "flake": "/home/u/nixos-config/flake.nix",
+        "flakearg": "t480s",
+        "defaultinstall": "system",
+        "flatpak": True,
+    }))
+    s = settings.load(path)
+    assert s.flake == Path("/home/u/nixos-config")
+    assert s.flake_ref == "/home/u/nixos-config#t480s"
+    assert s.default_install == "system" and s.flatpak
+    assert settings.load(tmp_path / "missing.json") == settings.Settings()
+
+
+def test_profile_packages(monkeypatch):
+    listing = {
+        "version": 3,
+        "elements": {
+            "hello": {"active": True, "attrPath": "legacyPackages.x86_64-linux.hello", "originalUrl": "flake:nixpkgs",
+                      "storePaths": ["/nix/store/" + "a" * 32 + "-hello-2.12.2"]},
+            "proj": {"active": True, "attrPath": "packages.x86_64-linux.default", "originalUrl": "path:/home/u/proj",
+                     "storePaths": ["/nix/store/" + "b" * 32 + "-jotdown-0.18.0"]},
+        },
+    }
+    monkeypatch.setattr(installed, "_run", lambda argv: json.dumps(listing))
+    pkgs = installed.profile_packages()
+    assert [(p.name, p.attr, p.version) for p in pkgs] == [("hello", "hello", "2.12.2"), ("proj", None, "0.18.0")]
+
+
+def test_updates(index):
+    sys_pkgs = [SystemPackage("gedit", "50.0", True), SystemPackage("python3", "3.14.10", True),
+                SystemPackage("unknown", "1", False), SystemPackage("steam", None, True)]
+    assert [(u.attr, u.installed, u.available) for u in updates.system_updates(sys_pkgs, index)] == [("gedit", "50.0", "51.1")]
+    prof = [ProfilePackage("req", "python3Packages.requests", "flake:nixpkgs", "2.30.0"),
+            ProfilePackage("proj", None, "path:/x", "1.0")]
+    assert [u.name for u in updates.user_updates(prof, index)] == ["req"]
+
+
+def _py(code: str) -> list[str]:
+    return [sys.executable, "-c", code]
+
+
+def test_job_streams_output_and_undoes_on_failure():
+    log, undone = [], []
+    job = actions.Job("t", [
+        actions.Step("first", func=lambda: None, undo=lambda: undone.append("first")),
+        actions.Step("second", argv=_py("print('hello'); print('world')")),
+        actions.Step("third", argv=_py("import sys; print('bad'); sys.exit(3)")),
+        actions.Step("never", func=lambda: undone.append("never ran")),
+    ])
+    assert job.run(log.append) is False
+    assert "hello" in log and "world" in log and "bad" in log
+    assert any("exited with status 3" in line for line in log)
+    assert undone == ["first"]
+
+
+def test_job_success():
+    log = []
+    assert actions.Job("t", [actions.Step("ok", argv=_py("print(1)"))]).run(log.append)
+    assert log == ["==> ok", "1"]
+
+
+def test_system_install_job_restores_config_when_rebuild_fails(tmp_path, monkeypatch):
+    cfg = tmp_path / "configuration.nix"
+    original = "{ pkgs, ... }: {\n  environment.systemPackages = with pkgs; [\n    git\n  ];\n}\n"
+    cfg.write_text(original)
+    monkeypatch.setattr(actions.configedit, "_nix_parses", lambda _t: None)
+    monkeypatch.setattr(actions, "_rebuild_step", lambda _s: actions.Step("rebuild", argv=_py("import sys; sys.exit(1)")))
+    job = actions.install_system("hello", settings.Settings(system_config=cfg))
+    seen = []
+    job.steps[0].func, write = (lambda: (write(), seen.append(cfg.read_text()))), job.steps[0].func
+    assert job.run(lambda _l: None) is False
+    assert "hello" in seen[0]
+    assert cfg.read_text() == original
+
+
+def test_job_descriptions():
+    s = settings.Settings(flake=Path("/home/u/cfg"), flake_host="box")
+    job = actions.rebuild(s)
+    assert job.describe()[0].endswith("rebuild --flake /home/u/cfg#box")
+    assert actions.install_user("steam", unfree=True).describe() == [
+        "Install steam for your user: NIXPKGS_ALLOW_UNFREE=1 nix profile install --impure nixpkgs#steam"
+    ]
+    with pytest.raises(actions.ActionError):
+        actions.update_system(settings.Settings())
+
+
+def test_helper_refuses_without_root():
+    helper = Path(actions.HELPER)
+    result = subprocess.run([sys.executable, str(helper), "rebuild"], capture_output=True, text=True)
+    assert result.returncode == 2 and "root" in result.stderr

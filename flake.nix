@@ -66,6 +66,8 @@
               brotli
               ijson
               pytest
+              tree-sitter
+              tree-sitter-grammars.tree-sitter-nix
             ]))
           ];
           NSC_APPSTREAM_DIR = "${nixos-appstream-data.packages.${system}.appstream-data-all}/share/swcatalog";
