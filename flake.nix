@@ -58,6 +58,22 @@
           ];
           RUST_SRC_PATH = "${pkgs.rust.packages.stable.rustPlatform.rustLibSrc}";
         };
+
+        # The Python rewrite: `nix develop .#python`
+        devShells.python = pkgs.mkShell {
+          packages = [
+            (pkgs.python3.withPackages (ps: with ps; [
+              brotli
+              ijson
+              pytest
+            ]))
+          ];
+          NSC_APPSTREAM_DIR = "${nixos-appstream-data.packages.${system}.appstream-data-all}/share/swcatalog";
+          shellHook = ''
+            export PYTHONPATH="$PWD''${PYTHONPATH:+:$PYTHONPATH}"
+            alias nsc="python -m nsc"
+          '';
+        };
       })
     // {
       overlays = {
