@@ -12,7 +12,7 @@ from nsc.core.index.query import Index, IndexMissing
 def test_info_and_counts(index):
     info = index.info()
     assert info["release"] == "test-1"
-    assert info["packages"] == "8"
+    assert info["packages"] == "9"
     # The app whose package isn't in nixpkgs is left out
     assert info["apps"] == "2"
 
@@ -40,6 +40,9 @@ def test_app_details(index):
     assert gte.screenshots == [{"url": "https://example.org/full.png", "caption": "Main window"}]
     assert gte.categories == ["Utility", "TextEditor"]
     assert gte.license == "GPL-3.0-or-later"  # nixpkgs' license wins over AppStream's
+    assert gte.developer == "The GNOME Project"  # not a translation
+    assert index.package("ripgrep").license == "Unlicense OR MIT"
+    assert index.package("gedit").license == "GPL-2.0-or-later, lgpl21"
 
 
 def test_search_ranks_exact_and_top_level_first(index):
@@ -86,7 +89,7 @@ def test_brotli_file(tmp_path: Path, packages_json: bytes, appstream_dir: Path):
     dest = tmp_path / "out.db"
     with build.open_packages_file(src) as f:
         stats = build.build_index(f, dest, {"release": "r"}, appstream_dir)
-    assert stats.packages == 8
+    assert stats.packages == 9
     assert build.current_release(dest) == "r"
 
 

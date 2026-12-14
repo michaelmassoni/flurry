@@ -24,6 +24,9 @@ PACKAGES = {
         "python3": {"pname": "python3", "version": "3.14.10", "meta": {"description": "High-level programming language"}},
         "emacsPackages.python": {"pname": "python", "version": "0.30", "meta": {}},
         "python3Packages.requests": {"pname": "requests", "version": "2.34.2", "meta": {"description": "HTTP library for Python"}},
+        "ripgrep": {"pname": "ripgrep", "version": "16.0.0", "meta": {"description": "Search tool", "license": {
+            "licenseType": "compound", "operator": "OR",
+            "licenses": [{"licenseType": "simple", "spdxId": "Unlicense"}, {"licenseType": "simple", "spdxId": "MIT"}]}}},
         "steam": {"pname": "steam", "version": "1.0", "meta": {"description": "Game launcher", "unfree": True, "license": "unfree"}},
         "oldthing": {"pname": "oldthing", "version": "1", "meta": {"broken": True, "knownVulnerabilities": ["CVE-1"]}},
         'quo"te': {"pname": "quote", "version": "1", "meta": {"description": "100% weird_name"}},
@@ -48,6 +51,7 @@ APPSTREAM = """<?xml version="1.0" encoding="utf-8"?>
     <icon type="cached" width="64" height="64">gte.png</icon>
     <icon type="stock">org.gnome.TextEditor</icon>
     <url type="homepage">https://example.org/gte</url>
+    <developer id="org.gnome"><name xml:lang="ru">Проект GNOME</name><name>The GNOME Project</name></developer>
     <categories><category>Utility</category><category>TextEditor</category></categories>
     <screenshots>
       <screenshot type="default">

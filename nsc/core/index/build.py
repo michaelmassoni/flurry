@@ -144,6 +144,9 @@ def _license(value) -> str | None:
     if isinstance(value, str):
         return value or None
     if isinstance(value, dict):
+        if "licenses" in value:  # compound: {"licenses": [...], "operator": "OR"}
+            names = [n for n in map(_license, value["licenses"]) if n]
+            return f" {value.get('operator') or 'AND'} ".join(dict.fromkeys(names)) or None
         return value.get("spdxId") or value.get("shortName") or value.get("fullName")
     if isinstance(value, list):
         names = [n for n in map(_license, value) if n]

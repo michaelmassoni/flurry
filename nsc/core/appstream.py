@@ -109,9 +109,8 @@ def _parse_component(comp, origin: str, base: Path) -> App | None:
         return None
     name = _default(comp, "name")
     summary = _default(comp, "summary")
-    developer = comp.find("developer/name")
-    if developer is None:
-        developer = comp.find("developer_name")
+    holder = comp.find("developer")
+    developer = _default(holder, "name") if holder is not None else _default(comp, "developer_name")
     homepage = next((u.text.strip() for u in comp.findall("url") if u.get("type") == "homepage" and u.text), None)
     launchable = next(
         (l.text.strip() for l in comp.findall("launchable") if l.get("type") == "desktop-id" and l.text), None

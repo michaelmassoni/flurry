@@ -1,0 +1,24 @@
+/* Kept small: libadwaita's own styles do almost everything */
+
+.app-tile, .category {
+  padding: 0;
+}
+
+.summary-list > row {
+  margin: 1px 0;
+}
+
+.job-log {
+  font-size: 0.9em;
+}
+
+.category-icon { color: var(--accent-color); }
+.category-audio { color: var(--purple-3); }
+.category-development { color: var(--blue-3); }
+.category-games { color: var(--red-3); }
+.category-graphics { color: var(--orange-3); }
+.category-web { color: var(--blue-4); }
+.category-video { color: var(--green-4); }
+.category-office { color: var(--yellow-5); }
+.category-education { color: var(--teal-4, var(--green-3)); }
+.category-utilities { color: var(--light-5, var(--dark-1)); }

@@ -8,13 +8,19 @@ version = "0.3.0.dev0"
 description = "A graphical app store for Nix"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12"
-dependencies = ["ijson", "brotli", "tree-sitter", "tree-sitter-nix"]
+dependencies = ["ijson", "brotli", "PyGObject", "tree-sitter", "tree-sitter-nix"]
 
 [project.scripts]
 nsc = "nsc.cli:main"
+nix-software-center = "nsc.gui.app:main"
 
 [tool.setuptools.packages.find]
 include = ["nsc*"]
 
+[tool.setuptools.package-data]
+"nsc.gui" = ["*.css"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# PyGObject's own asyncio integration
+filterwarnings = ["ignore::DeprecationWarning:gi.events"]

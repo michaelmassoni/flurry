@@ -65,15 +65,20 @@
             (pkgs.python3.withPackages (ps: with ps; [
               brotli
               ijson
+              pygobject3
               pytest
               tree-sitter
               tree-sitter-grammars.tree-sitter-nix
             ]))
           ];
+          # GI_TYPELIB_PATH for PyGObject comes from gobject-introspection's setup hook
+          nativeBuildInputs = [ pkgs.gobject-introspection ];
+          buildInputs = [ pkgs.gtk4 pkgs.libadwaita ];
           NSC_APPSTREAM_DIR = "${nixos-appstream-data.packages.${system}.appstream-data-all}/share/swcatalog";
           shellHook = ''
             export PYTHONPATH="$PWD''${PYTHONPATH:+:$PYTHONPATH}"
             alias nsc="python -m nsc"
+            alias nsc-gui="python -m nsc.gui"
           '';
         };
       })

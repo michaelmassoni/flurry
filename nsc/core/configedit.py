@@ -6,6 +6,9 @@ available), and reading the list again must give exactly the old list plus or mi
 package. Otherwise ConfigEditError is raised and nothing changes.
 """
 
+from __future__ import annotations
+
+import functools
 import os
 import re
 import subprocess
@@ -13,13 +16,10 @@ import tempfile
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore", DeprecationWarning)
-    import tree_sitter_nix
-    from tree_sitter import Language, Node, Parser
-
-    _LANGUAGE = Language(tree_sitter_nix.language())
+if TYPE_CHECKING:
+    from tree_sitter import Node
 
 TARGET = "environment.systemPackages"
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_'\-]*$")
@@ -29,10 +29,23 @@ class ConfigEditError(Exception):
     pass
 
 
-def _parse(text: str):
+@functools.cache
+def _language():
+    # Imported when first needed: loading the grammar takes a noticeable part of app startup
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        return Parser(_LANGUAGE).parse(text.encode())
+        import tree_sitter_nix
+        from tree_sitter import Language
+
+        return Language(tree_sitter_nix.language())
+
+
+def _parse(text: str):
+    from tree_sitter import Parser
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        return Parser(_language()).parse(text.encode())
 
 
 def _named(node: Node) -> list[Node]:
