@@ -5,7 +5,7 @@ from typing import Callable
 from gi.repository import Adw, Gio, GObject, Gtk, Pango
 
 from ..core.index.query import Summary
-from .images import set_icon
+from .images import set_summary_icon
 
 
 class SummaryItem(GObject.Object):
@@ -30,12 +30,18 @@ class SummaryRow(Gtk.Box):
         self.append(text)
 
     def bind(self, s: Summary) -> None:
-        set_icon(self.icon, s.icon, s.icon_stock, s.is_app, 48)
+        set_summary_icon(self.icon, s, 48)
         self.name.set_label(s.name)
         self.summary.set_label(s.summary or "")
         self.summary.set_visible(bool(s.summary))
-        self.attr.set_label(s.attr)
-        self.attr.set_visible(s.attr != s.name)
+        if s.source == "flathub":
+            self.attr.set_label("Flathub")
+            self.attr.remove_css_class("monospace")
+            self.attr.set_visible(True)
+        else:
+            self.attr.set_label(s.attr)
+            self.attr.add_css_class("monospace")
+            self.attr.set_visible(s.attr != s.name)
 
 
 def summary_list(on_activate: Callable[[Summary], None]) -> tuple[Gtk.ScrolledWindow, Gio.ListStore, Gtk.ListView]:
@@ -63,7 +69,7 @@ class AppTile(Gtk.Button):
         super().__init__(css_classes=["card", "app-tile"])
         box = Gtk.Box(spacing=14, margin_top=14, margin_bottom=14, margin_start=14, margin_end=14)
         icon = Gtk.Image(valign=Gtk.Align.CENTER)
-        set_icon(icon, s.icon, s.icon_stock, s.is_app, 64)
+        set_summary_icon(icon, s, 64)
         box.append(icon)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER, hexpand=True)
         text.append(Gtk.Label(label=s.name, xalign=0, ellipsize=Pango.EllipsizeMode.END, css_classes=["heading"]))

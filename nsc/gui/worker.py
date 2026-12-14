@@ -46,7 +46,8 @@ class Worker:
         """Runs func(index) in the background, then done(result) or error(exception)."""
         self._queue.put((func, done, error or _log_error, None))
 
-    def search(self, query: str, done: Callable[[list], None], limit: int = 200) -> None:
+    def search(self, func: Callable[[Index], list], done: Callable[[list], None]) -> None:
+        """Runs func(index) as the newest search: done(results) only if no newer search began."""
         self._search += 1
         n = self._search
 
@@ -54,7 +55,7 @@ class Worker:
             if n == self._search:
                 done(results)
 
-        self._queue.put((lambda index: index.search(query, limit), finished, _log_error, n))
+        self._queue.put((func, finished, _log_error, n))
 
     def cancel_search(self) -> None:
         self._search += 1

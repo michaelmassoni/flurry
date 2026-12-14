@@ -24,8 +24,9 @@ class Application(Adw.Application):
         Adw.Application.do_startup(self)
         css = Gtk.CssProvider()
         css.load_from_path(str(Path(__file__).with_name("style.css")))
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        display = Gdk.Display.get_default()
+        Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.IconTheme.get_for_display(display).add_search_path(str(Path(__file__).with_name("icons")))
         for name, callback in (("quit", self._quit), ("about", self._about)):
             action = Gio.SimpleAction(name=name)
             action.connect("activate", lambda _a, _p, cb=callback: cb())
@@ -34,6 +35,7 @@ class Application(Adw.Application):
         self.set_accels_for_action("win.search", ["<Control>f"])
         self.set_accels_for_action("win.refresh-index", ["<Control>r"])
         self.set_accels_for_action("window.close", ["<Control>w"])
+        self.set_accels_for_action("win.preferences", ["<Control>comma"])
 
     def do_activate(self):
         if self.window is None:

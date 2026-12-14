@@ -296,17 +296,37 @@ def rebuild(settings: Settings) -> Job:
 
 # ---- Flatpak ----
 
-def install_flatpak(app_id: str, user: bool = True) -> Job:
+FLATHUB_REPO = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+
+def install_flatpak(app_id: str, user: bool = True, name: str | None = None) -> Job:
     scope = "--user" if user else "--system"
+    name = name or app_id
     return Job(
-        f"Install {app_id}",
-        [Step(f"Install {app_id} from Flathub", argv=["flatpak", "install", "-y", "--noninteractive", scope, "flathub", app_id])],
+        f"Install {name}",
+        [
+            Step("Add Flathub", argv=["flatpak", "remote-add", "--if-not-exists", scope, "flathub", FLATHUB_REPO]),
+            Step(f"Install {name} from Flathub",
+                 argv=["flatpak", "install", "-y", "--noninteractive", scope, "flathub", app_id]),
+        ],
     )
 
 
-def remove_flatpak(app_id: str, installation: str = "user") -> Job:
-    scope = "--system" if installation == "system" else "--user"
+def update_flatpaks(scopes: list[str]) -> Job:
+    """Updates every Flatpak app and runtime in the given installations ("user", "system")."""
+    if not scopes:
+        raise ActionError("There are no Flatpak updates")
     return Job(
-        f"Remove {app_id}",
-        [Step(f"Remove {app_id}", argv=["flatpak", "uninstall", "-y", "--noninteractive", scope, app_id])],
+        "Update Flatpak apps",
+        [Step(f"Update {'your' if s == 'user' else 'system'} Flatpak apps",
+              argv=["flatpak", "update", "-y", "--noninteractive", f"--{s}"]) for s in scopes],
+    )
+
+
+def remove_flatpak(app_id: str, installation: str = "user", name: str | None = None) -> Job:
+    scope = "--system" if installation == "system" else "--user"
+    name = name or app_id
+    return Job(
+        f"Remove {name}",
+        [Step(f"Remove {name}", argv=["flatpak", "uninstall", "-y", "--noninteractive", scope, app_id])],
     )

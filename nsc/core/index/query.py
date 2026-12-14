@@ -55,6 +55,9 @@ class Summary:
     icon: str | None  # relative to the AppStream directory
     icon_stock: str | None
     is_app: bool
+    icon_url: str | None = None  # for Flathub apps, and nixpkgs packages showing their Flathub app's icon
+    source: str = "nixpkgs"  # or "flathub", when attr is "flathub:<app id>"
+    icon_key: str | None = None  # the Flathub app ID icon_url is cached under
 
 
 @dataclass(frozen=True)
@@ -236,6 +239,35 @@ class Index:
             launchable=row["launchable"],
             developer=row["developer"],
         )
+
+    def summaries(self, attrs: list[str]) -> dict[str, Summary]:
+        """Summaries for many attributes at once; ones not in the index are left out."""
+        found = {}
+        for i in range(0, len(attrs), 500):
+            chunk = attrs[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            for row in self.con.execute(
+                f"""SELECT {_SUMMARY_COLUMNS} FROM packages p LEFT JOIN apps a ON a.attr = p.attr
+                    WHERE p.attr IN ({marks})""",
+                chunk,
+            ):
+                found[row["attr"]] = _summary(row)
+        return found
+
+    def app_ids(self) -> dict[str, str]:
+        """AppStream app ID (without ".desktop") -> attribute, for matching Flathub apps."""
+        return {
+            (app_id[: -len(".desktop")] if app_id.endswith(".desktop") else app_id): attr
+            for app_id, attr in self.con.execute("SELECT app_id, attr FROM apps WHERE app_id IS NOT NULL")
+        }
+
+    def homepages(self, attrs: list[str]) -> dict[str, str | None]:
+        found = {}
+        for i in range(0, len(attrs), 500):
+            chunk = attrs[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            found.update(self.con.execute(f"SELECT attr, homepage FROM packages WHERE attr IN ({marks})", chunk).fetchall())
+        return found
 
     def recommended(self, count: int = 12, desktop: str | None = None) -> list[Summary]:
         """A random selection of complete apps, leaving out other desktops' apps."""

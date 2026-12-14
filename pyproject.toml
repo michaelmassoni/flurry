@@ -18,7 +18,7 @@ nix-software-center = "nsc.gui.app:main"
 include = ["nsc*"]
 
 [tool.setuptools.package-data]
-"nsc.gui" = ["*.css"]
+"nsc.gui" = ["*.css", "icons/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

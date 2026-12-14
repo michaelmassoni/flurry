@@ -2,6 +2,7 @@
 
 import json
 import os
+import socket
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,8 +31,25 @@ class Settings:
         return f"{self.flake}#{self.flake_host}" if self.flake_host else str(self.flake)
 
 
+ETC_NIXOS = Path("/etc/nixos")
+
+
+def detect(etc: Path = ETC_NIXOS) -> Settings:
+    """Settings for a system that has none saved: the standard /etc/nixos layout."""
+    config = etc / "configuration.nix"
+    flake = etc if (etc / "flake.nix").is_file() else None
+    return Settings(
+        system_config=config if config.is_file() else None,
+        flake=flake,
+        flake_host=socket.gethostname() if flake else None,
+    )
+
+
 def load(path: Path | None = None) -> Settings:
+    """The saved settings, or ones detected from /etc/nixos when nothing is saved."""
     path = path or settings_path()
+    if not path.exists():
+        return detect(ETC_NIXOS)
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -54,3 +72,26 @@ def load(path: Path | None = None) -> Settings:
         default_install="system" if data.get("defaultinstall") == "system" else "user",
         flatpak=data.get("flatpak") is True,
     )
+
+
+def save(settings: Settings, path: Path | None = None) -> None:
+    """Writes the settings in the old app's format, keeping any keys this app doesn't use."""
+    path = path or settings_path()
+    try:
+        data = json.loads(path.read_text())
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    data.update(
+        systemconfig=str(settings.system_config) if settings.system_config else None,
+        # The old app stored the path to flake.nix
+        flake=str(settings.flake / "flake.nix") if settings.flake else None,
+        flakearg=settings.flake_host,
+        defaultinstall=settings.default_install,
+        flatpak=settings.flatpak,
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, path)

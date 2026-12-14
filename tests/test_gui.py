@@ -62,7 +62,7 @@ def test_worker_searches_are_latest_wins(index):
     worker = Worker(index.path)
     seen = []
     for q in ("te", "tex", "text", "text editor"):
-        worker.search(q, lambda r, q=q: seen.append((q, [s.attr for s in r])))
+        worker.search(lambda i, q=q: i.search(q), lambda r, q=q: seen.append((q, [s.attr for s in r])))
     done = []
     worker.submit(lambda i: i.info()["packages"], done.append)
     _wait(lambda: done)
@@ -75,3 +75,16 @@ def test_worker_reports_errors(tmp_path):
     worker.submit(lambda i: i.info(), lambda _r: None, errors.append)
     _wait(lambda: errors)
     assert type(errors[0]).__name__ == "IndexMissing"
+
+
+def test_merge_flathub_results(index):
+    from nsc.core.flathub import CatalogApp
+    from nsc.gui.search import merge
+
+    nix = index.search("text editor")  # Text Editor (exact), gedit
+    apps = [CatalogApp("org.example.TextEditorPro", "Text Editor Pro", None, None),
+            CatalogApp("org.example.Notes", "Notes", "A text editor", None)]
+    merged = [(s.source, s.name) for s in merge(nix, apps, "Text Editor")]
+    assert merged == [("nixpkgs", "Text Editor"), ("flathub", "Text Editor Pro"), ("nixpkgs", "gedit"),
+                      ("flathub", "Notes")]
+    assert merge([], apps[:1], "x")[0].attr == "flathub:org.example.TextEditorPro"

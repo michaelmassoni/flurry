@@ -51,7 +51,27 @@ def test_settings_from_old_file(tmp_path):
     assert s.flake == Path("/home/u/nixos-config")
     assert s.flake_ref == "/home/u/nixos-config#t480s"
     assert s.default_install == "system" and s.flatpak
+
+
+def test_settings_detected_and_saved(tmp_path, monkeypatch):
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    monkeypatch.setattr(settings, "ETC_NIXOS", etc)
     assert settings.load(tmp_path / "missing.json") == settings.Settings()
+    (etc / "configuration.nix").write_text("{ }")
+    (etc / "flake.nix").write_text("{ }")
+    found = settings.load(tmp_path / "missing.json")
+    assert found.system_config == etc / "configuration.nix" and found.flake == etc and found.flake_host
+
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"generations": 5, "flatpak": False}))
+    chosen = settings.Settings(system_config=etc / "configuration.nix", flake=etc, flake_host="box",
+                               default_install="system", flatpak=True)
+    settings.save(chosen, path)
+    data = json.loads(path.read_text())
+    assert data["generations"] == 5  # kept for the old app
+    assert data["flake"] == str(etc / "flake.nix")
+    assert settings.load(path) == chosen
 
 
 def test_profile_packages(monkeypatch):
