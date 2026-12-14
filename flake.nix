@@ -20,13 +20,13 @@
       rec
       {
         packages = let
-          nix-software-center = import ./default.nix {
+          flurry = import ./default.nix {
             inherit pkgs;
             appstream-data = nixos-appstream-data.packages.${system}.appstream-data-all;
           };
         in {
-          inherit nix-software-center;
-          default = nix-software-center;
+          inherit flurry;
+          default = flurry;
         };
 
         checks = self.packages.${system};
@@ -47,25 +47,17 @@
           # GI_TYPELIB_PATH for PyGObject comes from gobject-introspection's setup hook
           nativeBuildInputs = [ pkgs.gobject-introspection ];
           buildInputs = [ pkgs.gtk4 pkgs.libadwaita ];
-          NSC_NIX_GRAMMAR = "${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser";
-          NSC_APPSTREAM_DIR = "${nixos-appstream-data.packages.${system}.appstream-data-all}/share/swcatalog";
+          FLURRY_NIX_GRAMMAR = "${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser";
+          FLURRY_APPSTREAM_DIR = "${nixos-appstream-data.packages.${system}.appstream-data-all}/share/swcatalog";
           shellHook = ''
             export PYTHONPATH="$PWD''${PYTHONPATH:+:$PYTHONPATH}"
-            alias nsc="python -m nsc"
-            alias nsc-gui="python -m nsc.gui"
+            alias flurry="python -m flurry"
           '';
         };
       })
     // {
-      overlays = {
-        pkgs = final: prev: {
-          nix-software-center = self.packages.${final.system}.nix-software-center;
-        };
-        nixSoftwareCenterPkgs = final: prev: {
-          nixSoftwareCenterPkgs = self.packages.${prev.system};
-        };
-        default = self.overlays.nixSoftwareCenterPkgs;
+      overlays.default = final: prev: {
+        flurry = self.packages.${final.stdenv.hostPlatform.system}.flurry;
       };
-      overlay = self.overlays.pkgs;
     };
 }

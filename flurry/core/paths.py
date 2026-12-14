@@ -6,7 +6,7 @@ from pathlib import Path
 
 def cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    return Path(base) / "nix-software-center"
+    return Path(base) / "flurry"
 
 
 def index_path() -> Path:
@@ -16,9 +16,9 @@ def index_path() -> Path:
 def appstream_dir() -> Path | None:
     """The swcatalog directory of nixos-appstream-data (holds xml/ and icons/).
 
-    The package sets NSC_APPSTREAM_DIR; so does the development shell.
+    The package sets FLURRY_APPSTREAM_DIR; so does the development shell.
     """
-    value = os.environ.get("NSC_APPSTREAM_DIR")
+    value = os.environ.get("FLURRY_APPSTREAM_DIR")
     if not value:
         return None
     path = Path(value)

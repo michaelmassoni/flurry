@@ -3,22 +3,21 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "nix-software-center"
-version = "0.3.0"
-description = "A graphical app store for Nix"
+name = "flurry"
+version = "0.1.0"
+description = "A software center for NixOS"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = ["ijson", "brotli", "PyGObject", "tree-sitter", "tree-sitter-nix"]
 
 [project.scripts]
-nsc = "nsc.cli:main"
-nix-software-center = "nsc.gui.app:main"
+flurry = "flurry.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["nsc*"]
+include = ["flurry*"]
 
 [tool.setuptools.package-data]
-"nsc.gui" = ["*.css", "icons/*.svg"]
+"flurry.gui" = ["*.css", "icons/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

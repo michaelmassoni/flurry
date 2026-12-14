@@ -278,7 +278,7 @@ class PackagePage(DetailPage):
                     return
                 on_main(self._show, pkg, details)
 
-            threading.Thread(target=work, name="nsc-flathub-borrow", daemon=True).start()
+            threading.Thread(target=work, name="flurry-flathub-borrow", daemon=True).start()
 
     @property
     def is_app(self) -> bool:
@@ -401,7 +401,7 @@ class PackagePage(DetailPage):
                 reason = lines[0][len("error:"):].strip() if lines else f"nix run exited with status {code}"
                 on_main(self.window.toast, f"{name} didn't start: {reason}")
 
-        threading.Thread(target=work, name="nsc-try", daemon=True).start()
+        threading.Thread(target=work, name="flurry-try", daemon=True).start()
 
     def _confirm_remove(self) -> None:
         system = self.attr in self.window.state.system
@@ -443,7 +443,7 @@ class FlathubPage(DetailPage):
             else:
                 on_main(self._show, info)
 
-        threading.Thread(target=work, name="nsc-flathub-details", daemon=True).start()
+        threading.Thread(target=work, name="flurry-flathub-details", daemon=True).start()
 
     def _show(self, info: flathub.Details) -> None:
         self.info = info

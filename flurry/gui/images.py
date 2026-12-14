@@ -17,8 +17,8 @@ from .worker import on_main
 log = logging.getLogger(__name__)
 
 _icons: dict[str, Gdk.Texture | None] = {}
-_downloads = ThreadPoolExecutor(max_workers=4, thread_name_prefix="nsc-download")
-USER_AGENT = "nix-software-center"
+_downloads = ThreadPoolExecutor(max_workers=4, thread_name_prefix="flurry-download")
+USER_AGENT = "flurry"
 
 
 def _icon_texture(relative: str) -> Gdk.Texture | None:
@@ -49,7 +49,7 @@ def set_icon(image: Gtk.Image, icon: str | None, icon_stock: str | None, is_app:
     downloaded once into the cache under `key`. Falls back to a generic icon."""
     image.set_pixel_size(size)
     image.remove_css_class("dim-label")
-    image.nsc_icon = key or icon or icon_stock  # what this image should show, as rows are reused
+    image.flurry_icon = key or icon or icon_stock  # what this image should show, as rows are reused
     texture = _icon_texture(icon) if icon else None
     if texture is not None:
         image.set_from_paintable(texture)
@@ -90,7 +90,7 @@ def _fetch_icon(url: str, key: str) -> None:
 def _icon_fetched(key: str, texture: Gdk.Texture | None) -> None:
     _remote[key] = texture
     for image in _remote_waiting.pop(key, []):
-        if texture is not None and getattr(image, "nsc_icon", None) == key:
+        if texture is not None and getattr(image, "flurry_icon", None) == key:
             image.remove_css_class("dim-label")
             image.set_from_paintable(texture)
 

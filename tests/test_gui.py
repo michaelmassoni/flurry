@@ -8,9 +8,9 @@ import pytest
 pytest.importorskip("gi")
 from gi.repository import GLib
 
-from nsc.core import actions
-from nsc.gui.jobs import explain_failure
-from nsc.gui.worker import Worker
+from flurry.core import actions
+from flurry.gui.jobs import explain_failure
+from flurry.gui.worker import Worker
 
 
 def _output(*steps: actions.Step) -> list[str]:
@@ -78,8 +78,8 @@ def test_worker_reports_errors(tmp_path):
 
 
 def test_merge_flathub_results(index):
-    from nsc.core.flathub import CatalogApp
-    from nsc.gui.search import merge
+    from flurry.core.flathub import CatalogApp
+    from flurry.gui.search import merge
 
     nix = index.search("text editor")  # Text Editor (exact), gedit
     apps = [CatalogApp("org.example.TextEditorPro", "Text Editor Pro", None, None),

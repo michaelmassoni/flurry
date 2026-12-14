@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from nsc.core.index import build
-from nsc.core.index.query import Index
+from flurry.core.index import build
+from flurry.core.index.query import Index
 
 PACKAGES = {
     "packages": {

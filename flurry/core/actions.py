@@ -3,7 +3,7 @@
 A step is a command or a piece of Python (such as editing the configuration). Jobs stream every
 line of output to a callback, can be cancelled, and undo their earlier steps when a later one
 fails: a failed rebuild puts the configuration (or flake.lock) back as it was.
-Only the rebuild and writing a root-owned configuration run as root, through nsc-helper.
+Only the rebuild and writing a root-owned configuration run as root, through flurry-helper.
 """
 
 import os
@@ -20,7 +20,7 @@ from . import configedit, paths
 from .settings import Settings
 
 Output = Callable[[str], None]
-HELPER = Path(__file__).resolve().parent.parent / "helper" / "nsc_helper.py"
+HELPER = Path(__file__).resolve().parent.parent / "helper" / "flurry_helper.py"
 
 
 class ActionError(Exception):
@@ -149,8 +149,8 @@ def _pkexec_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def _helper(*args: str) -> list[str]:
-    """The root helper through pkexec. The package sets NSC_HELPER to its installed copy."""
-    helper = os.environ.get("NSC_HELPER")
+    """The root helper through pkexec. The package sets FLURRY_HELPER to its installed copy."""
+    helper = os.environ.get("FLURRY_HELPER")
     base = [helper] if helper else [sys.executable, str(HELPER)]
     return ["pkexec", *base, *args]
 

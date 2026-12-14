@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""nsc-helper: the only part of Nix Software Center that runs as root, through pkexec.
+"""flurry-helper: the only part of Flurry that runs as root, through pkexec.
 
 It does two things and nothing else:
   switch STOREPATH   make an already built NixOS system the current one (as `nixos-rebuild
@@ -25,7 +25,7 @@ _STORE_PATH = re.compile(r"^/nix/store/[0-9a-df-np-sv-z]{32}-[A-Za-z0-9+._?=-]+$
 
 
 def fail(msg: str) -> None:
-    print(f"nsc-helper: {msg}", file=sys.stderr)
+    print(f"flurry-helper: {msg}", file=sys.stderr)
     sys.exit(2)
 
 
@@ -49,7 +49,7 @@ def switch(args: list[str]) -> int:
         argv = [
             "systemd-run", "-E", "LOCALE_ARCHIVE", "-E", "NIXOS_INSTALL_BOOTLOADER", "--collect",
             "--no-ask-password", "--pipe", "--quiet", "--service-type=exec",
-            "--unit=nsc-switch-to-configuration", "--wait", *argv,
+            "--unit=flurry-switch-to-configuration", "--wait", *argv,
         ]
     return subprocess.run(argv, env=env).returncode
 
@@ -82,7 +82,7 @@ def main() -> None:
     if os.geteuid() != 0:
         fail("must be run as root (through pkexec)")
     if len(sys.argv) < 2:
-        fail("usage: nsc-helper switch|write-config ...")
+        fail("usage: flurry-helper switch|write-config ...")
     command, args = sys.argv[1], sys.argv[2:]
     if command == "switch":
         sys.exit(switch(args))

@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 API = "https://flathub.org/api/v2"
 REPO_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
-USER_AGENT = "nix-software-center"
+USER_AGENT = "flurry"
 PAGE_SIZE = 1000
 MAX_AGE = 24 * 3600  # refresh the catalog once a day
 SCREENSHOT_WIDTH = 1600  # the largest screenshot size wanted

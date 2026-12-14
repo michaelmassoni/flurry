@@ -1,7 +1,7 @@
 import json
 
-from nsc.core import flathub
-from nsc.core.flathub import CatalogApp
+from flurry.core import flathub
+from flurry.core.flathub import CatalogApp
 
 APPS = [
     CatalogApp("org.gnome.TextEditor", "Text Editor", "Edit text files", None, ("notepad",), 500),

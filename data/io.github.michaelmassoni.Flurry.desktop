@@ -1,11 +1,11 @@
 [Desktop Entry]
-Name=Software Center
-GenericName=App Store
+Name=Flurry
+GenericName=Software Center
 Comment=Find, install and update software on NixOS
 Type=Application
-Exec=nix-software-center
+Exec=flurry
 Terminal=false
 Categories=GTK;System;PackageManager;
 Keywords=Nix;NixOS;software;package;install;store;app;flatpak;flathub;update;
-Icon=dev.vlinkz.NixSoftwareCenter
+Icon=io.github.michaelmassoni.Flurry
 StartupNotify=true

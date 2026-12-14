@@ -67,7 +67,7 @@ class CategoryPage(Adw.NavigationPage):
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application):
-        super().__init__(application=app, title="Nix Software Center", default_width=1040, default_height=760,
+        super().__init__(application=app, title="Flurry", default_width=1040, default_height=760,
                          width_request=360, height_request=300)
         self.worker = Worker()
         self.state = InstalledState()
@@ -104,12 +104,12 @@ class MainWindow(Adw.ApplicationWindow):
         self.search_bar.connect("notify::search-mode-enabled", self._on_search_mode)
 
         self.views = Adw.ViewStack()
-        self.views.add_titled_with_icon(self._explore_content(), "explore", "Explore", "nsc-home-symbolic")
+        self.views.add_titled_with_icon(self._explore_content(), "explore", "Explore", "flurry-home-symbolic")
         self.installed_view = InstalledView(self)
-        self.views.add_titled_with_icon(self.installed_view, "installed", "Installed", "nsc-installed-symbolic")
+        self.views.add_titled_with_icon(self.installed_view, "installed", "Installed", "flurry-installed-symbolic")
         self.updates_view = UpdatesView(self)
         self.updates_page = self.views.add_titled_with_icon(self.updates_view, "updates", "Updates",
-                                                            "nsc-update-symbolic")
+                                                            "flurry-update-symbolic")
         self.updates_view.page = self.updates_page
         self.views.connect("notify::visible-child-name", lambda *_: self.search_bar.set_search_mode(False))
 
@@ -122,7 +122,7 @@ class MainWindow(Adw.ApplicationWindow):
         section.append("Preferences", "win.preferences")
         menu.append_section(None, section)
         about = Gio.Menu()
-        about.append("About Nix Software Center", "app.about")
+        about.append("About Flurry", "app.about")
         menu.append_section(None, about)
         self.switcher = Adw.ViewSwitcher(stack=self.views, policy=Adw.ViewSwitcherPolicy.WIDE)
         self.header = Adw.HeaderBar(title_widget=self.switcher)
@@ -160,7 +160,7 @@ class MainWindow(Adw.ApplicationWindow):
         narrow.add_setter(self.switcher, "visible", False)
         narrow.add_setter(self.switcher_bar, "reveal", True)
         self.add_breakpoint(narrow)
-        return Adw.NavigationPage(title="Nix Software Center", child=toolbar, tag="main")
+        return Adw.NavigationPage(title="Flurry", child=toolbar, tag="main")
 
     def _explore_content(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=24, margin_bottom=36,
@@ -374,7 +374,7 @@ class MainWindow(Adw.ApplicationWindow):
             else:
                 on_main(self._index_updated, result, first, manual)
 
-        threading.Thread(target=work, name="nsc-update-index", daemon=True).start()
+        threading.Thread(target=work, name="flurry-update-index", daemon=True).start()
 
     def _index_updated(self, result: build.UpdateResult, first: bool, manual: bool) -> None:
         self._updating_index = False

@@ -21,11 +21,11 @@
 }:
 let
   inherit (pkgs) python3;
-  appId = "dev.vlinkz.NixSoftwareCenter";
+  appId = "io.github.michaelmassoni.Flurry";
 in
 python3.pkgs.buildPythonApplication {
-  pname = "nix-software-center";
-  version = "0.3.0";
+  pname = "flurry";
+  version = "0.1.0";
   pyproject = true;
 
   # Only what the build uses, so editing the README doesn't rebuild the app
@@ -33,7 +33,7 @@ python3.pkgs.buildPythonApplication {
     root = ./.;
     fileset = lib.fileset.unions [
       ./pyproject.toml
-      ./nsc
+      ./flurry
       ./data
       ./tests
     ];
@@ -63,20 +63,20 @@ python3.pkgs.buildPythonApplication {
 
   nativeCheckInputs = [ python3.pkgs.pytestCheckHook ];
   preCheck = ''
-    export NSC_NIX_GRAMMAR=${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
+    export FLURRY_NIX_GRAMMAR=${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
   '';
 
-  # The compiled grammar is used directly (NSC_NIX_GRAMMAR) instead of its Python package
+  # The compiled grammar is used directly (FLURRY_NIX_GRAMMAR) instead of its Python package
   pythonRemoveDeps = [ "tree-sitter-nix" ];
 
   postInstall = ''
     # The root helper: a plain script run by Python in isolated mode, so nothing in the
     # environment (PYTHONPATH and the like) changes what runs as root
-    install -Dm755 nsc/helper/nsc_helper.py $out/libexec/nsc-helper
-    sed -i "1s|.*|#!${python3.interpreter} -I|" $out/libexec/nsc-helper
+    install -Dm755 flurry/helper/flurry_helper.py $out/libexec/flurry-helper
+    sed -i "1s|.*|#!${python3.interpreter} -I|" $out/libexec/flurry-helper
 
     install -Dm644 data/${appId}.policy $out/share/polkit-1/actions/${appId}.policy
-    substituteInPlace $out/share/polkit-1/actions/${appId}.policy --replace-fail "@helper@" "$out/libexec/nsc-helper"
+    substituteInPlace $out/share/polkit-1/actions/${appId}.policy --replace-fail "@helper@" "$out/libexec/flurry-helper"
 
     install -Dm644 data/${appId}.desktop -t $out/share/applications
     desktop-file-validate $out/share/applications/${appId}.desktop
@@ -90,23 +90,24 @@ python3.pkgs.buildPythonApplication {
   preFixup = ''
     makeWrapperArgs+=(
       "''${gappsWrapperArgs[@]}"
-      --set NSC_APP_ID ${appId}
-      --set NSC_HELPER $out/libexec/nsc-helper
-      --set NSC_APPSTREAM_DIR ${appstream-data}/share/swcatalog
-      --set NSC_NIX_GRAMMAR ${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
+      --set FLURRY_APP_ID ${appId}
+      --prefix XDG_DATA_DIRS : $out/share
+      --set FLURRY_HELPER $out/libexec/flurry-helper
+      --set FLURRY_APPSTREAM_DIR ${appstream-data}/share/swcatalog
+      --set FLURRY_NIX_GRAMMAR ${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
     )
   '';
 
   # The helper must stay an unwrapped script
   postFixup = ''
-    head -1 $out/libexec/nsc-helper | grep -q -- '-I$'
+    head -1 $out/libexec/flurry-helper | grep -q -- '-I$'
   '';
 
   meta = {
-    description = "A graphical app store for NixOS";
-    homepage = "https://github.com/michaelmassoni/nix-software-center";
+    description = "Software center for NixOS";
+    homepage = "https://github.com/michaelmassoni/flurry";
     license = lib.licenses.gpl3Plus;
-    mainProgram = "nix-software-center";
+    mainProgram = "flurry";
     platforms = lib.platforms.linux;
   };
 }

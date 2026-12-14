@@ -1,7 +1,7 @@
 import pytest
 
-from nsc.core import configedit
-from nsc.core.configedit import ConfigEditError, add_package, list_packages, remove_package
+from flurry.core import configedit
+from flurry.core.configedit import ConfigEditError, add_package, list_packages, remove_package
 
 WITH_PKGS = """{ config, pkgs, ... }:
 {

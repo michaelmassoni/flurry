@@ -39,7 +39,7 @@ class Worker:
         self._index: Index | None = None
         self._queue: queue.SimpleQueue = queue.SimpleQueue()
         self._search = 0  # the newest search
-        threading.Thread(target=self._loop, name="nsc-index", daemon=True).start()
+        threading.Thread(target=self._loop, name="flurry-index", daemon=True).start()
 
     def submit(self, func: Callable[[Index], Any], done: Callable[[Any], None] | None = None,
                error: Callable[[Exception], None] | None = None) -> None:

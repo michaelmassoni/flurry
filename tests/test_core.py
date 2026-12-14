@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from nsc.core import actions, installed, settings, updates, versions
-from nsc.core.installed import ProfilePackage, SystemPackage
+from flurry.core import actions, installed, settings, updates, versions
+from flurry.core.installed import ProfilePackage, SystemPackage
 
 
 @pytest.mark.parametrize(
@@ -175,3 +175,17 @@ def test_switch_needs_a_built_system(tmp_path, monkeypatch):
         actions._switch_argv()
     (tmp_path / "new-system").symlink_to("/nix/store/" + "a" * 32 + "-nixos-system-box-27.05")
     assert actions._switch_argv()[-2:] == ["switch", "/nix/store/" + "a" * 32 + "-nixos-system-box-27.05"]
+
+
+def test_settings_carry_over_from_nix_software_center(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    legacy = tmp_path / "nix-data" / "config.json"
+    legacy.parent.mkdir()
+    legacy.write_text(json.dumps({"flake": "/home/u/cfg/flake.nix", "flakearg": "box", "flatpak": True}))
+    s = settings.load()
+    assert s.flake_ref == "/home/u/cfg#box" and s.flatpak
+    s.flatpak = False
+    settings.save(s)
+    assert settings.settings_path() == tmp_path / "flurry" / "settings.json"
+    assert settings.load().flatpak is False  # Flurry's own file now wins
+    assert json.loads(legacy.read_text())["flatpak"] is True  # the old file is left alone

@@ -1,4 +1,4 @@
-"""`nsc`: the core from the command line, for testing and scripting."""
+"""`flurry`: opens the app; with a command, does it from the command line."""
 
 import argparse
 import difflib
@@ -21,7 +21,7 @@ def _open_index() -> Index:
     try:
         return Index()
     except IndexMissing:
-        sys.exit("No package index yet. Build it with: nsc index build")
+        sys.exit("No package index yet. Build it with: flurry index build")
 
 
 def _print_summaries(rows, elapsed_ms: float | None = None) -> None:
@@ -55,7 +55,7 @@ def cmd_index_build(args) -> None:
         stats = result.stats
     print(f"Indexed {stats.packages} packages and {stats.apps} apps in {stats.seconds:.1f} s → {dest}")
     if paths.appstream_dir() is None:
-        print("Note: NSC_APPSTREAM_DIR is not set, so there are no app details.", file=sys.stderr)
+        print("Note: FLURRY_APPSTREAM_DIR is not set, so there are no app details.", file=sys.stderr)
 
 
 def cmd_index_status(_args) -> None:
@@ -122,7 +122,7 @@ def _index_or_none() -> Index | None:
     try:
         return Index()
     except IndexMissing:
-        print("Note: no package index, so versions and updates are unknown (nsc index build)", file=sys.stderr)
+        print("Note: no package index, so versions and updates are unknown (flurry index build)", file=sys.stderr)
         return None
 
 
@@ -260,7 +260,15 @@ def cmd_update(args) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="nsc", description="Nix Software Center core")
+    if argv is None:
+        argv = sys.argv[1:]
+    if not argv:
+        from .gui.app import main as app  # GTK is only loaded for the app
+
+        app()
+        return
+    parser = argparse.ArgumentParser(
+        prog="flurry", description="A software center for NixOS. Run without a command to open the app.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     index = sub.add_parser("index", help="the package index").add_subparsers(dest="index_command", required=True)

@@ -75,7 +75,7 @@ class InstalledState(GObject.Object):
             self._reload_again = True
             return
         self._loading = True
-        threading.Thread(target=self._load, name="nsc-installed", daemon=True).start()
+        threading.Thread(target=self._load, name="flurry-installed", daemon=True).start()
 
     def _load(self) -> None:
         conf = settings.load()
@@ -127,7 +127,7 @@ class InstalledState(GObject.Object):
             found = flathub.updates()
             on_main(self._flatpak_updates_loaded, found)
 
-        threading.Thread(target=work, name="nsc-flatpak-updates", daemon=True).start()
+        threading.Thread(target=work, name="flurry-flatpak-updates", daemon=True).start()
 
     def _flatpak_updates_loaded(self, found: dict) -> None:
         self._checking_flatpaks = False
@@ -176,7 +176,7 @@ class FlathubState(GObject.Object):
                 index.close()
             on_main(self._loaded, apps or [], matched)
 
-        threading.Thread(target=work, name="nsc-flathub", daemon=True).start()
+        threading.Thread(target=work, name="flurry-flathub", daemon=True).start()
 
     def _loaded(self, apps: list[CatalogApp], matched: dict[str, str]) -> None:
         self._loading = False

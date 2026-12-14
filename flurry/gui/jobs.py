@@ -21,7 +21,7 @@ def explain_failure(lines: list[str]) -> str:
             step, errors, exit_line = line[4:], [], None
         elif _EXIT_STATUS.match(line):
             exit_line = line
-        elif line.startswith(("error:", "nsc-helper:", "Error ")):
+        elif line.startswith(("error:", "flurry-helper:", "Error ")):
             errors.append(line.split(":", 1)[1].strip() if ":" in line else line)
     log = "\n".join(lines)
     if "No authentication agent" in log:
@@ -81,7 +81,7 @@ class JobDialog(Adw.Dialog):
         self.set_child(toolbar)
 
         GLib.timeout_add(100, self._flush)
-        threading.Thread(target=self._run, name="nsc-job", daemon=True).start()
+        threading.Thread(target=self._run, name="flurry-job", daemon=True).start()
 
     # ---- background thread ----
 

@@ -32,14 +32,14 @@ class ConfigEditError(Exception):
 
 @functools.cache
 def _language():
-    """The Nix grammar, loaded when first needed. The package points NSC_NIX_GRAMMAR at the
+    """The Nix grammar, loaded when first needed. The package points FLURRY_NIX_GRAMMAR at the
     compiled grammar; otherwise it comes from the tree-sitter-nix Python package (whose
     dependencies are much larger and slower to import)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)  # Language(int) is deprecated, not removed
         from tree_sitter import Language
 
-        grammar = os.environ.get("NSC_NIX_GRAMMAR")
+        grammar = os.environ.get("FLURRY_NIX_GRAMMAR")
         if grammar:
             function = ctypes.CDLL(grammar).tree_sitter_nix
             function.restype = ctypes.c_void_p

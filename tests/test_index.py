@@ -4,9 +4,9 @@ from pathlib import Path
 import brotli
 import pytest
 
-from nsc.core import system
-from nsc.core.index import build
-from nsc.core.index.query import Index, IndexMissing
+from flurry.core import system
+from flurry.core.index import build
+from flurry.core.index.query import Index, IndexMissing
 
 
 def test_info_and_counts(index):

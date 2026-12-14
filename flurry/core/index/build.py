@@ -24,7 +24,7 @@ from .. import appstream, paths, system
 from . import SCHEMA_VERSION
 
 CHANNELS_URL = "https://channels.nixos.org"
-USER_AGENT = "nix-software-center"
+USER_AGENT = "flurry"
 TIMEOUT = 30
 
 SCHEMA = """

@@ -10,9 +10,9 @@ from gi.repository import Adw, Gdk, Gio, Gtk
 from .. import __version__
 from .window import MainWindow
 
-# The package sets NSC_APP_ID to the release ID; running from a checkout uses the Devel ID, so it
+# The package sets FLURRY_APP_ID to the release ID; running from a checkout uses the Devel ID, so it
 # doesn't clash with an installed copy
-APP_ID = os.environ.get("NSC_APP_ID", "dev.vlinkz.NixSoftwareCenter.Devel")
+APP_ID = os.environ.get("FLURRY_APP_ID", "io.github.michaelmassoni.Flurry.Devel")
 
 
 class Application(Adw.Application):
@@ -26,7 +26,11 @@ class Application(Adw.Application):
         css.load_from_path(str(Path(__file__).with_name("style.css")))
         display = Gdk.Display.get_default()
         Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        Gtk.IconTheme.get_for_display(display).add_search_path(str(Path(__file__).with_name("icons")))
+        icons = Gtk.IconTheme.get_for_display(display)
+        icons.add_search_path(str(Path(__file__).with_name("icons")))
+        checkout_icons = Path(__file__).parents[2] / "data" / "icons"  # the app icon, when run from source
+        if checkout_icons.is_dir():
+            icons.add_search_path(str(checkout_icons))
         for name, callback in (("quit", self._quit), ("about", self._about)):
             action = Gio.SimpleAction(name=name)
             action.connect("activate", lambda _a, _p, cb=callback: cb())
@@ -48,22 +52,23 @@ class Application(Adw.Application):
 
     def _about(self) -> None:
         about = Adw.AboutDialog(
-            application_name="Nix Software Center",
-            application_icon="dev.vlinkz.NixSoftwareCenter",
+            application_name="Flurry",
+            application_icon="io.github.michaelmassoni.Flurry",
             version=__version__,
             developer_name="Michael Massoni",
             developers=["Michael Massoni https://github.com/michaelmassoni"],
-            issue_url="https://github.com/michaelmassoni/nix-software-center/issues",
+            issue_url="https://github.com/michaelmassoni/flurry/issues",
             license_type=Gtk.License.GPL_3_0,
-            website="https://github.com/michaelmassoni/nix-software-center",
+            website="https://github.com/michaelmassoni/flurry",
         )
-        # This is a fork: credit the original project and the app data it relies on
-        about.add_credit_section("Original Author", ["Victor Fuentes https://github.com/vlinkz"])
+        # Flurry started as a rewrite of Nix Software Center; credit it and the app data it relies on
+        about.add_acknowledgement_section(
+            "Based On", ["Nix Software Center by Victor Fuentes https://github.com/snowfallorg/nix-software-center"])
         about.add_acknowledgement_section("App Data", ["Snowfall https://github.com/snowfallorg/nixos-appstream-data"])
         about.present(self.window)
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.DEBUG if os.environ.get("NSC_DEBUG") else logging.WARNING,
+    logging.basicConfig(level=logging.DEBUG if os.environ.get("FLURRY_DEBUG") else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
     sys.exit(Application().run(sys.argv))

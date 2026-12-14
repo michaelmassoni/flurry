@@ -1,4 +1,8 @@
-"""The user's settings. Read from the old app's file (~/.config/nix-data/config.json) so they carry over."""
+"""The user's settings, in ~/.config/flurry/settings.json.
+
+The format is Nix Software Center's (~/.config/nix-data/config.json), which is read when Flurry has
+no settings of its own yet, so they carry over.
+"""
 
 import json
 import os
@@ -12,6 +16,11 @@ def _config_home() -> Path:
 
 
 def settings_path() -> Path:
+    return _config_home() / "flurry" / "settings.json"
+
+
+def legacy_settings_path() -> Path:
+    """Nix Software Center's settings."""
     return _config_home() / "nix-data" / "config.json"
 
 
@@ -46,8 +55,11 @@ def detect(etc: Path = ETC_NIXOS) -> Settings:
 
 
 def load(path: Path | None = None) -> Settings:
-    """The saved settings, or ones detected from /etc/nixos when nothing is saved."""
-    path = path or settings_path()
+    """The saved settings, or Nix Software Center's, or ones detected from /etc/nixos."""
+    if path is None:
+        path = settings_path()
+        if not path.exists() and legacy_settings_path().exists():
+            path = legacy_settings_path()
     if not path.exists():
         return detect(ETC_NIXOS)
     try:
@@ -75,7 +87,7 @@ def load(path: Path | None = None) -> Settings:
 
 
 def save(settings: Settings, path: Path | None = None) -> None:
-    """Writes the settings in the old app's format, keeping any keys this app doesn't use."""
+    """Writes the settings, keeping any keys Flurry doesn't use."""
     path = path or settings_path()
     try:
         data = json.loads(path.read_text())
