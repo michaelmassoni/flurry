@@ -8,7 +8,6 @@ from gi.repository import Adw, GLib, Gtk
 
 from ..core import actions
 from ..core.configedit import ConfigEditError
-from ..core.index.query import Summary
 from .images import set_summary_icon
 
 if TYPE_CHECKING:
@@ -157,7 +156,7 @@ class InstalledView(_ListView):
                 flatpak.add(self.row(
                     f.name, f"{f.version or f.app_id} · {where}", _flatpak_icon(f.app_id), key in state.busy,
                     lambda f=f: window.open_flathub(f.app_id, f.name, None),
-                    _remove_button("Remove", lambda f=f: self._run(
+                    _remove_button("Remove", lambda f=f, key=key: self._run(
                         actions.remove_flatpak(f.app_id, f.installation, name=f.name), key, f.name))))
             self.groups.append(flatpak)
         self.set_visible_child_name("list")

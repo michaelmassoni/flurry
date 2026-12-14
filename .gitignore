@@ -1,9 +1,7 @@
 .envrc
 /.direnv
 /.vscode
-/build
 /result
-/src/config.rs
 /target
 __pycache__/
 /.pytest_cache

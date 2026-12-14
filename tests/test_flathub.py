@@ -3,7 +3,6 @@ import json
 from nsc.core import flathub
 from nsc.core.flathub import CatalogApp
 
-
 APPS = [
     CatalogApp("org.gnome.TextEditor", "Text Editor", "Edit text files", None, ("notepad",), 500),
     CatalogApp("com.valvesoftware.Steam", "Steam", "Play games", None, (), 9000),

@@ -20,7 +20,10 @@
       rec
       {
         packages = let
-          nix-software-center = pkgs.callPackage ./default.nix { appstream-data = nixos-appstream-data.packages."${system}".appstream-data-all; };
+          nix-software-center = import ./default.nix {
+            inherit pkgs;
+            appstream-data = nixos-appstream-data.packages.${system}.appstream-data-all;
+          };
         in {
           inherit nix-software-center;
           default = nix-software-center;
@@ -29,38 +32,8 @@
         checks = self.packages.${system};
         hydraJobs = self.packages.${system};
 
-        devShell = pkgs.mkShell {
-          buildInputs = with pkgs; [
-            cargo
-            clippy
-            desktop-file-utils
-            rust-analyzer
-            rustc
-            rustfmt
-            cairo
-            gdk-pixbuf
-            gobject-introspection
-            graphene
-            gtk4
-            gtksourceview5
-            libadwaita
-            libxml2
-            meson
-            ninja
-            openssl
-            pandoc
-            pango
-            pkg-config
-            polkit
-            sqlite
-            wrapGAppsHook4
-            nixos-appstream-data.packages."${system}".appstream-data-all
-          ];
-          RUST_SRC_PATH = "${pkgs.rust.packages.stable.rustPlatform.rustLibSrc}";
-        };
-
-        # The Python rewrite: `nix develop .#python`
-        devShells.python = pkgs.mkShell {
+        # `nix develop`: Python with the app's dependencies, GTK, and the AppStream data
+        devShells.default = pkgs.mkShell {
           packages = [
             (pkgs.python3.withPackages (ps: with ps; [
               brotli
@@ -68,12 +41,13 @@
               pygobject3
               pytest
               tree-sitter
-              tree-sitter-grammars.tree-sitter-nix
             ]))
+            pkgs.ruff
           ];
           # GI_TYPELIB_PATH for PyGObject comes from gobject-introspection's setup hook
           nativeBuildInputs = [ pkgs.gobject-introspection ];
           buildInputs = [ pkgs.gtk4 pkgs.libadwaita ];
+          NSC_NIX_GRAMMAR = "${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser";
           NSC_APPSTREAM_DIR = "${nixos-appstream-data.packages.${system}.appstream-data-all}/share/swcatalog";
           shellHook = ''
             export PYTHONPATH="$PWD''${PYTHONPATH:+:$PYTHONPATH}"

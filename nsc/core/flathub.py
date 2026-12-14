@@ -211,7 +211,7 @@ def _screenshot(shot: dict) -> dict | None:
     if not sizes:
         return None
     fitting = [s for s in sizes if s[0] <= SCREENSHOT_WIDTH]
-    width, url = max(fitting) if fitting else min(sizes)
+    _width, url = max(fitting) if fitting else min(sizes)
     return {"url": url, "caption": shot.get("caption")}
 
 

@@ -9,7 +9,6 @@ from gi.repository import Adw, GLib, Gtk
 from ..core.actions import Job
 from .worker import on_main
 
-
 _EXIT_STATUS = re.compile(r"^error: (.+) exited with status (\d+)$")
 
 

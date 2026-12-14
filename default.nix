@@ -1,6 +1,6 @@
 {
   pkgs ? import <nixpkgs> { },
-  lib ? import <nixpkgs/lib>,
+  lib ? pkgs.lib,
   appstream-data ? (
     let
       src = pkgs.fetchFromGitHub {
@@ -20,82 +20,93 @@
   ),
 }:
 let
-  # The app reads the older app-info layout (one DEP-11 YAML catalog, icons/nixos/<size>/),
-  # so merge Snowfall's per-section swcatalog XML into one catalog and convert it
-  nixos-app-info = pkgs.runCommand "nixos-app-info" { nativeBuildInputs = [ pkgs.appstream ]; } ''
-    {
-      echo '<?xml version="1.0" encoding="utf-8"?>'
-      echo '<components version="1.0" origin="nixos">'
-      for f in ${appstream-data}/share/swcatalog/xml/*.xml.gz; do
-        zcat "$f" | sed -e '1,/<components[^>]*>/d' -e '/<\/components>/d'
-      done
-      echo '</components>'
-    } > nixos.xml
-    mkdir -p $out/share/app-info/xmls
-    appstreamcli convert nixos.xml $out/share/app-info/xmls/nixos_x86_64_linux.yml
-    gzip $out/share/app-info/xmls/nixos_x86_64_linux.yml
-
-    for size in ${appstream-data}/share/swcatalog/icons/*/*; do
-      mkdir -p $out/share/app-info/icons/nixos/$(basename $size)
-      cp -rs $size/. $out/share/app-info/icons/nixos/$(basename $size)/
-    done
-  '';
+  inherit (pkgs) python3;
+  appId = "dev.vlinkz.NixSoftwareCenter";
 in
-pkgs.stdenv.mkDerivation {
+python3.pkgs.buildPythonApplication {
   pname = "nix-software-center";
-  version = "0.2.0";
+  version = "0.3.0";
+  pyproject = true;
 
-  src = [ ./. ];
-
-  cargoDeps = pkgs.rustPlatform.importCargoLock {
-    lockFile = ./Cargo.lock;
+  # Only what the build uses, so editing the README doesn't rebuild the app
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [
+      ./pyproject.toml
+      ./nsc
+      ./data
+      ./tests
+    ];
   };
 
-  nativeBuildInputs =
-    with pkgs;
-    [
-      appstream-glib
-      polkit
-      gettext
-      desktop-file-utils
-      meson
-      ninja
-      pkg-config
-      git
-      wrapGAppsHook4
-    ]
-    ++ (with pkgs.rustPlatform; [
-      cargoSetupHook
-      cargo
-      rustc
-    ]);
+  build-system = [ python3.pkgs.setuptools ];
 
-  buildInputs = with pkgs; [
-    gdk-pixbuf
-    glib
-    gtk4
-    gtksourceview5
-    libadwaita
-    libxml2
-    openssl
-    wayland
-    adwaita-icon-theme
-    desktop-file-utils
-    nixos-app-info
+  dependencies = with python3.pkgs; [
+    brotli
+    ijson
+    # Not the default (dev) output, which brings build tools along at runtime
+    (lib.getOutput "out" pygobject3)
+    tree-sitter
   ];
 
-  patchPhase = ''
-    substituteInPlace ./src/lib.rs \
-        --replace "/usr/share/app-info" "${nixos-app-info}/share/app-info"
+  nativeBuildInputs = with pkgs; [
+    desktop-file-utils
+    gobject-introspection
+    wrapGAppsHook4
+  ];
+
+  buildInputs = with pkgs; [
+    adwaita-icon-theme
+    gtk4
+    libadwaita
+  ];
+
+  nativeCheckInputs = [ python3.pkgs.pytestCheckHook ];
+  preCheck = ''
+    export NSC_NIX_GRAMMAR=${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
   '';
 
+  # The compiled grammar is used directly (NSC_NIX_GRAMMAR) instead of its Python package
+  pythonRemoveDeps = [ "tree-sitter-nix" ];
+
   postInstall = ''
-    wrapProgram $out/bin/nix-software-center --prefix PATH : '${
-      lib.makeBinPath [
-        pkgs.gnome-console
-        pkgs.gtk3 # provides gtk-launch
-        pkgs.sqlite
-      ]
-    }'
+    # The root helper: a plain script run by Python in isolated mode, so nothing in the
+    # environment (PYTHONPATH and the like) changes what runs as root
+    install -Dm755 nsc/helper/nsc_helper.py $out/libexec/nsc-helper
+    sed -i "1s|.*|#!${python3.interpreter} -I|" $out/libexec/nsc-helper
+
+    install -Dm644 data/${appId}.policy $out/share/polkit-1/actions/${appId}.policy
+    substituteInPlace $out/share/polkit-1/actions/${appId}.policy --replace-fail "@helper@" "$out/libexec/nsc-helper"
+
+    install -Dm644 data/${appId}.desktop -t $out/share/applications
+    desktop-file-validate $out/share/applications/${appId}.desktop
+    install -Dm644 data/${appId}.metainfo.xml -t $out/share/metainfo
+    install -Dm644 data/icons/${appId}.svg -t $out/share/icons/hicolor/scalable/apps
+    install -Dm644 data/icons/${appId}-symbolic.svg -t $out/share/icons/hicolor/symbolic/apps
   '';
+
+  # Wrap once, with the GTK environment and the app's own settings
+  dontWrapGApps = true;
+  preFixup = ''
+    makeWrapperArgs+=(
+      "''${gappsWrapperArgs[@]}"
+      --set NSC_APP_ID ${appId}
+      --set NSC_HELPER $out/libexec/nsc-helper
+      --set NSC_APPSTREAM_DIR ${appstream-data}/share/swcatalog
+      --set NSC_NIX_GRAMMAR ${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
+    )
+  '';
+
+  # The helper must stay an unwrapped script
+  postFixup = ''
+    head -1 $out/libexec/nsc-helper | grep -q -- '-I$'
+  '';
+
+  meta = {
+    description = "A graphical app store for NixOS";
+    homepage = "https://github.com/michaelmassoni/nix-software-center";
+    license = lib.licenses.gpl3Plus;
+    mainProgram = "nix-software-center";
+    platforms = lib.platforms.linux;
+  };
 }

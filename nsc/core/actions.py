@@ -149,7 +149,7 @@ def _pkexec_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def _helper(*args: str) -> list[str]:
-    """The root helper through pkexec. The package sets NSC_HELPER to its wrapped copy."""
+    """The root helper through pkexec. The package sets NSC_HELPER to its installed copy."""
     helper = os.environ.get("NSC_HELPER")
     base = [helper] if helper else [sys.executable, str(HELPER)]
     return ["pkexec", *base, *args]
@@ -183,9 +183,12 @@ def _rebuild_steps(settings: Settings) -> list[Step]:
     Building as root would mean root evaluating the user's configuration, which Nix refuses for
     a Git repository owned by someone else (and which root shouldn't need to do anyway).
     """
-    paths.cache_dir().mkdir(parents=True, exist_ok=True)
+    def build_argv() -> list[str]:
+        paths.cache_dir().mkdir(parents=True, exist_ok=True)  # where the new system is linked
+        return _build_argv(settings)
+
     return [
-        Step("Build the new system", argv=_build_argv(settings)),
+        Step("Build the new system", argv=build_argv, shown=" ".join(_build_argv(settings))),
         Step(
             "Switch to the new system (asks for your password)",
             argv=_switch_argv,

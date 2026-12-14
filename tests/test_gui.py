@@ -6,11 +6,11 @@ import time
 import pytest
 
 pytest.importorskip("gi")
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from nsc.core import actions  # noqa: E402
-from nsc.gui.jobs import explain_failure  # noqa: E402
-from nsc.gui.worker import Worker  # noqa: E402
+from nsc.core import actions
+from nsc.gui.jobs import explain_failure
+from nsc.gui.worker import Worker
 
 
 def _output(*steps: actions.Step) -> list[str]:

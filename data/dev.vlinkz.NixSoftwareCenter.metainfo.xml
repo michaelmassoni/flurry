@@ -1,27 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>@app-id@</id>
+  <id>dev.vlinkz.NixSoftwareCenter</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Nix Software Center</name>
-  <summary>A simple application to manage your NixOS packages.</summary>
+  <summary>Find, install and update software on NixOS</summary>
   <description>
-    <p>A simple software center to install and manage Nix packages, built with libadwaita, GTK4, and Relm4.</p>
+    <p>A software center for NixOS: search nixpkgs and Flathub, install apps for your user or
+      system-wide, and keep everything up to date.</p>
+    <ul>
+      <li>System-wide installs edit environment.systemPackages in your configuration and rebuild</li>
+      <li>Try apps without installing them</li>
+      <li>Updates for your system, your profile and Flatpak apps in one place</li>
+    </ul>
   </description>
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/michaelmassoni/nix-software-center/main/data/screenshots/frontpage-light.png</image>
       <caption>Main window</caption>
     </screenshot>
-    <screenshot type="default">
+    <screenshot>
       <image>https://raw.githubusercontent.com/michaelmassoni/nix-software-center/main/data/screenshots/application-light.png</image>
       <caption>Application Page</caption>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/michaelmassoni/nix-software-center</url>
   <url type="bugtracker">https://github.com/michaelmassoni/nix-software-center/issues</url>
-  <developer_name>Michael Massoni</developer_name>
-  <update_contact>vmfuentes64@gmail.com</update_contact>
-  <translation type="gettext">@gettext-package@</translation>
-  <launchable type="desktop-id">@app-id@.desktop</launchable>
+  <developer id="io.github.michaelmassoni">
+    <name>Michael Massoni</name>
+  </developer>
+  <launchable type="desktop-id">dev.vlinkz.NixSoftwareCenter.desktop</launchable>
+  <content_rating type="oars-1.1"/>
 </component>
