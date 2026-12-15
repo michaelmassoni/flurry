@@ -8,7 +8,7 @@ let
 in
 python3.pkgs.buildPythonApplication {
   pname = "flurry";
-  version = "0.2.0";
+  version = "0.2.1";
   pyproject = true;
 
   # Only what the build uses, so editing the README doesn't rebuild the app

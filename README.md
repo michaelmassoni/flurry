@@ -82,7 +82,7 @@ In `configuration.nix`:
 { config, pkgs, ... }:
 let
   flurry = import (builtins.fetchTarball
-    "https://github.com/michaelmassoni/flurry/archive/v0.2.0.tar.gz") {
+    "https://github.com/michaelmassoni/flurry/archive/v0.2.1.tar.gz") {
     inherit pkgs;
     inherit (pkgs) lib;
   };
@@ -92,7 +92,7 @@ in
 }
 ```
 
-This builds the v0.2.0 release. Use `main.tar.gz` instead to follow the latest code.
+This builds the v0.2.1 release. Use `main.tar.gz` instead to follow the latest code.
 
 ## Other ways to run it
 

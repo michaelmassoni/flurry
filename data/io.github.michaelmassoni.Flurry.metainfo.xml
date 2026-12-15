@@ -30,6 +30,12 @@
     <name>Michael Massoni</name>
   </developer>
   <releases>
+    <release version="0.2.1" date="2026-12-15">
+      <description>
+        <p>Updates now lists your flake's inputs that have newer versions, such as apps that come
+          from their own flakes, not only packages from nixpkgs.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-15">
       <description>
         <p>App details now come from Flurry's own weekly catalog, covering about 3,000 apps
