@@ -30,6 +30,13 @@
     <name>Michael Massoni</name>
   </developer>
   <releases>
+    <release version="0.2.0" date="2026-12-15">
+      <description>
+        <p>App details now come from Flurry's own weekly catalog, covering about 3,000 apps
+          instead of about 1,300. System changes ask for your password as soon as they start,
+          and Flatpaks can be updated one at a time.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-15">
       <description>
         <p>The first release of Flurry, a rewrite of Nix Software Center: much faster to start and
