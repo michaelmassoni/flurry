@@ -260,12 +260,17 @@ class UpdatesView(_ListView):
                     actions.update_flatpaks(scopes), "update:flatpak", "Flatpak apps were updated"))
                 flatpak.set_header_suffix(button)
                 installed = {f.app_id: f for f in state.flatpaks}
-                for (app_id, _scope), version in sorted(state.flatpak_updates.items()):
+                for (app_id, scope), version in sorted(state.flatpak_updates.items()):
                     f = installed.get(app_id)
                     name = f.name if f else app_id
                     old = f.version if f and f.version else "installed"
-                    flatpak.add(self.row(name, f"{old} → {version or 'new version'}", _flatpak_icon(app_id), False,
-                                         lambda a=app_id, n=name: window.open_flathub(a, n, None)))
+                    key = f"flathub:{app_id}"
+                    update = Gtk.Button(label="Update", valign=Gtk.Align.CENTER)
+                    update.connect("clicked", lambda _b, a=app_id, s=scope, n=name, k=key: window.run_job(
+                        actions.update_flatpak(a, s, name=n), k, f"{n} was updated"))
+                    flatpak.add(self.row(name, f"{old} → {version or 'new version'}", _flatpak_icon(app_id),
+                                         key in state.busy or "update:flatpak" in state.busy,
+                                         lambda a=app_id, n=name: window.open_flathub(a, n, None), update))
             else:
                 text = "Checking…" if not state.flatpak_updates_checked else "No Flatpak updates"
                 flatpak.add(Adw.ActionRow(title=text, css_classes=["dim-label"]))
@@ -280,6 +285,6 @@ class UpdatesView(_ListView):
             return
         self.window.confirm("Update the System?",
                             "This gets the newest version of everything in your flake and rebuilds. It can take a "
-                            "while and asks for your password at the end.", "Update",
+                            "while; your password is asked for first.", "Update",
                             lambda: self.window.run_job(job, "update:system", "The system was updated"),
                             destructive=False)

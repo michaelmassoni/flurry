@@ -127,10 +127,13 @@ def test_system_install_job_restores_config_when_rebuild_fails(tmp_path, monkeyp
     original = "{ pkgs, ... }: {\n  environment.systemPackages = with pkgs; [\n    git\n  ];\n}\n"
     cfg.write_text(original)
     monkeypatch.setattr(actions.configedit, "_nix_parses", lambda _t: None)
-    monkeypatch.setattr(actions, "_rebuild_steps", lambda _s: [actions.Step("rebuild", argv=_py("import sys; sys.exit(1)"))])
+    monkeypatch.setattr(actions, "_rebuild_steps",
+                        lambda _s, _r: [actions.Step("rebuild", argv=_py("import sys; sys.exit(1)"))])
+    monkeypatch.setattr(actions.RootSession, "start", lambda self, output: True)
     job = actions.install_system("hello", settings.Settings(system_config=cfg))
+    assert job.steps[0].description == "Ask for your password"  # first, before the long part
     seen = []
-    job.steps[0].func, write = (lambda: (write(), seen.append(cfg.read_text()))), job.steps[0].func
+    job.steps[1].func, write = (lambda: (write(), seen.append(cfg.read_text()))), job.steps[1].func
     assert job.run(lambda _l: None) is False
     assert "hello" in seen[0]
     assert cfg.read_text() == original
@@ -139,11 +142,11 @@ def test_system_install_job_restores_config_when_rebuild_fails(tmp_path, monkeyp
 def test_job_descriptions():
     s = settings.Settings(flake=Path("/home/u/cfg"), flake_host="box")
     lines = actions.rebuild(s).describe()
-    # Built as the user, switched as root
-    assert lines[0].startswith("Build the new system: nix build --out-link ")
-    assert lines[0].endswith('/home/u/cfg#nixosConfigurations."box".config.system.build.toplevel')
-    assert lines[1].startswith("Switch to the new system (asks for your password): pkexec ")
-    assert " switch $(readlink " in lines[1]
+    # The password is asked for first; built as the user, switched as root
+    assert lines[0].startswith("Ask for your password: pkexec ") and lines[0].endswith(" session")
+    assert lines[1].startswith("Build the new system: nix build --out-link ")
+    assert lines[1].endswith('/home/u/cfg#nixosConfigurations."box".config.system.build.toplevel')
+    assert lines[2].startswith("Switch to the new system: flurry-helper switch $(readlink ")
     assert actions.install_user("steam", unfree=True).describe() == [
         "Install steam for your user: NIXPKGS_ALLOW_UNFREE=1 nix profile install --impure nixpkgs#steam"
     ]
@@ -153,7 +156,7 @@ def test_job_descriptions():
 
 def test_helper_refuses_without_root():
     helper = Path(actions.HELPER)
-    result = subprocess.run([sys.executable, str(helper), "switch", "/nix/store/x"], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(helper), "session"], capture_output=True, text=True)
     assert result.returncode == 2 and "root" in result.stderr
 
 
@@ -171,10 +174,18 @@ def test_pkexec_gets_a_valid_shell(monkeypatch):
 
 def test_switch_needs_a_built_system(tmp_path, monkeypatch):
     monkeypatch.setattr(actions.paths, "cache_dir", lambda: tmp_path)
+    requests = []
+
+    class Root:
+        def request(self, output, command, path):
+            requests.append((command, path))
+            return 0
+
     with pytest.raises(actions.ActionError, match="wasn't built"):
-        actions._switch_argv()
+        actions._switch(Root(), print)
     (tmp_path / "new-system").symlink_to("/nix/store/" + "a" * 32 + "-nixos-system-box-27.05")
-    assert actions._switch_argv()[-2:] == ["switch", "/nix/store/" + "a" * 32 + "-nixos-system-box-27.05"]
+    assert actions._switch(Root(), print) is True
+    assert requests == [("switch", "/nix/store/" + "a" * 32 + "-nixos-system-box-27.05")]
 
 
 def test_settings_carry_over_from_nix_software_center(tmp_path, monkeypatch):
@@ -189,3 +200,42 @@ def test_settings_carry_over_from_nix_software_center(tmp_path, monkeypatch):
     assert settings.settings_path() == tmp_path / "flurry" / "settings.json"
     assert settings.load().flatpak is False  # Flurry's own file now wins
     assert json.loads(legacy.read_text())["flatpak"] is True  # the old file is left alone
+
+
+def test_root_session_conversation(tmp_path, monkeypatch):
+    """The real helper session loop, with the root check and the switch itself replaced."""
+    etc = tmp_path / "etc-nixos"
+    etc.mkdir()
+    (etc / "configuration.nix").write_text("{ }\n")
+    script = f"""
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("h", {str(actions.HELPER)!r})
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+h.ETC_NIXOS = pathlib.Path({str(etc)!r})
+h.switch = lambda path: (h.say("switching " + path), 3)[1]
+print("polkit says hello", flush=True)
+h.session()
+"""
+    monkeypatch.setattr(actions, "_helper", lambda *args: [sys.executable, "-c", script])
+    root = actions.RootSession()
+    out = []
+    assert root.start(out.append) and out == ["polkit says hello"]
+    out.clear()
+    assert root.request(out.append, "switch", "/nix/store/abc") == 3 and out == ["switching /nix/store/abc"]
+    text = "{ pkgs, ... }: {\n  # comment with a newline\n}\n"
+    assert root.request(out.append, "write-config", str(etc / "configuration.nix"), text.encode()) == 0
+    assert (etc / "configuration.nix").read_text() == text
+    out.clear()
+    assert root.request(out.append, "write-config", str(tmp_path / "x.nix"), b"") == 2
+    assert out == ["flurry-helper: no such file: " + str(tmp_path / "x.nix")]
+    assert root.request(out.append, "reboot", "/") == 2  # anything else is refused
+    proc = root._proc
+    root.close()
+    assert proc.poll() == 0
+
+
+def test_root_session_password_refused(monkeypatch):
+    monkeypatch.setattr(actions, "_helper", lambda *args: [sys.executable, "-c", "import sys; sys.exit(126)"])
+    out = []
+    assert actions.RootSession().start(out.append) is False
+    assert out == ["error: pkexec exited with status 126"]

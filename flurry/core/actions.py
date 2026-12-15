@@ -3,9 +3,12 @@
 A step is a command or a piece of Python (such as editing the configuration). Jobs stream every
 line of output to a callback, can be cancelled, and undo their earlier steps when a later one
 fails: a failed rebuild puts the configuration (or flake.lock) back as it was.
-Only the rebuild and writing a root-owned configuration run as root, through flurry-helper.
+Only switching to the new system and writing a root-owned configuration run as root, through
+flurry-helper. A job that needs it starts it first, so the password is asked for when the job
+starts rather than after a long build.
 """
 
+import json
 import os
 import pwd
 import socket
@@ -35,12 +38,13 @@ class Step:
     env: dict[str, str] | None = None
     stdin: str | None = None
     func: Callable[[], None] | None = None
+    action: Callable[[Output], bool] | None = None  # Python that reports output and success
     undo: Callable[[], None] | None = None  # run if a later step fails
     shown: str | None = None  # how to describe a computed command before it runs
 
     def command_line(self) -> str:
         if self.argv is None:
-            return "(edit)"
+            return self.shown or "(edit)"
         if callable(self.argv):
             return self.shown or "(computed)"
         env = " ".join(f"{k}={v}" for k, v in (self.env or {}).items())
@@ -51,6 +55,7 @@ class Step:
 class Job:
     title: str
     steps: list[Step]
+    root: "RootSession | None" = None  # the root helper, for jobs that change the system
     _proc: subprocess.Popen | None = field(default=None, repr=False)
     _cancelled: threading.Event = field(default_factory=threading.Event, repr=False)
 
@@ -59,12 +64,21 @@ class Job:
 
     def cancel(self) -> None:
         self._cancelled.set()
+        if self.root is not None:
+            self.root.cancel_start()
         proc = self._proc
         if proc and proc.poll() is None:
             proc.terminate()
 
     def run(self, output: Output) -> bool:
         """Runs every step; on failure undoes the finished ones (newest first) and returns False."""
+        try:
+            return self._run(output)
+        finally:
+            if self.root is not None:
+                self.root.close()
+
+    def _run(self, output: Output) -> bool:
         done: list[Step] = []
         for step in self.steps:
             if self._cancelled.is_set():
@@ -87,6 +101,8 @@ class Job:
         if step.func is not None:
             step.func()
             return True
+        if step.action is not None:
+            return step.action(output)
         argv = step.argv() if callable(step.argv) else step.argv
         env = {**os.environ, **(step.env or {})}
         if argv[0] == "pkexec":
@@ -155,6 +171,83 @@ def _helper(*args: str) -> list[str]:
     return ["pkexec", *base, *args]
 
 
+class RootSession:
+    """flurry-helper running as root for one job. Starting it asks for the password, so a job asks
+    once, when it starts, however long its build takes. It ends when the job does."""
+
+    MARK = "\x1fflurry-helper:"
+
+    def __init__(self):
+        self._proc: subprocess.Popen | None = None
+        self._starting = False
+
+    @staticmethod
+    def command_line() -> str:
+        return " ".join(_helper("session"))
+
+    def _lines(self):
+        for raw in self._proc.stdout:
+            yield raw.decode(errors="replace").rstrip("\n")
+
+    def start(self, output: Output) -> bool:
+        self._starting = True
+        try:
+            self._proc = subprocess.Popen(_helper("session"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, env=_pkexec_env(dict(os.environ)))
+            for line in self._lines():
+                if line == self.MARK + "ready":
+                    return True
+                output(line)
+        finally:
+            self._starting = False
+        code = self._proc.wait()
+        self._proc = None
+        output(f"error: pkexec exited with status {code}")
+        return False
+
+    def cancel_start(self) -> None:
+        """Stops waiting for the password. Once the helper runs as root it can't be stopped."""
+        proc = self._proc
+        if self._starting and proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except PermissionError:
+                pass
+
+    def request(self, output: Output, command: str, path: str, data: bytes | None = None) -> int:
+        """Asks the helper to do something; returns its exit status."""
+        proc = self._proc
+        if proc is None or proc.poll() is not None:
+            raise ActionError("The root helper isn't running")
+        message = {"command": command, "path": path}
+        if data is not None:
+            message["size"] = len(data)
+        try:
+            proc.stdin.write(json.dumps(message).encode() + b"\n" + (data or b""))
+            proc.stdin.flush()
+        except OSError:
+            raise ActionError("The root helper stopped unexpectedly") from None
+        done = self.MARK + "done "
+        for line in self._lines():
+            before, found, status = line.partition(done)
+            if found:
+                if before:
+                    output(before)
+                return int(status)
+            output(line)
+        raise ActionError("The root helper stopped unexpectedly")
+
+    def close(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            proc.stdin.close()
+            proc.wait(timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def system_link() -> Path:
     """Where the newly built system is linked. The link keeps it from being garbage collected
     between building it and switching to it."""
@@ -170,14 +263,21 @@ def _build_argv(settings: Settings) -> list[str]:
     return ["nix-build", "<nixpkgs/nixos>", "--attr", "system", "--out-link", link]
 
 
-def _switch_argv() -> list[str]:
+def _switch(root: RootSession, output: Output) -> bool:
     target = system_link().resolve()
     if not str(target).startswith("/nix/store/"):
         raise ActionError("The new system wasn't built")
-    return _helper("switch", str(target))
+    code = root.request(output, "switch", str(target))
+    if code != 0:
+        output(f"error: switching exited with status {code}")
+    return code == 0
 
 
-def _rebuild_steps(settings: Settings) -> list[Step]:
+def _authenticate(root: RootSession) -> Step:
+    return Step("Ask for your password", action=root.start, shown=root.command_line())
+
+
+def _rebuild_steps(settings: Settings, root: RootSession) -> list[Step]:
     """Build the new system as the user, then switch to it as root.
 
     Building as root would mean root evaluating the user's configuration, which Nix refuses for
@@ -190,24 +290,21 @@ def _rebuild_steps(settings: Settings) -> list[Step]:
     return [
         Step("Build the new system", argv=build_argv, shown=" ".join(_build_argv(settings))),
         Step(
-            "Switch to the new system (asks for your password)",
-            argv=_switch_argv,
-            shown=" ".join(_helper("switch", f"$(readlink {system_link()})")),
+            "Switch to the new system",
+            action=lambda output: _switch(root, output),
+            shown=f"flurry-helper switch $(readlink {system_link()})",
         ),
         Step("Clean up", func=lambda: system_link().unlink(missing_ok=True)),
     ]
 
 
-def _write_file(path: Path, text: str) -> None:
+def _write_file(path: Path, text: str, root: RootSession) -> None:
     if os.access(path, os.W_OK) and os.access(path.parent, os.W_OK):
         configedit.write(path, text)
         return
-    result = subprocess.run(
-        _helper("write-config", str(path)), input=text, text=True, capture_output=True,
-        env=_pkexec_env(dict(os.environ)),
-    )
-    if result.returncode != 0:
-        raise ActionError(result.stderr.strip() or f"Could not write {path}")
+    lines: list[str] = []
+    if root.request(lines.append, "write-config", str(path), text.encode()) != 0:
+        raise ActionError("\n".join(lines) or f"Could not write {path}")
 
 
 def _config(settings: Settings) -> Path:
@@ -251,12 +348,15 @@ def _edit_config_job(title: str, description: str, settings: Settings, edit: Cal
     path = _config(settings)
     old = path.read_text()
     new = edit(old)  # raises ConfigEditError before anything changes
+    root = RootSession()
     return Job(
         title,
         [
-            Step(description, func=lambda: _write_file(path, new), undo=lambda: _write_file(path, old)),
-            *_rebuild_steps(settings),
+            _authenticate(root),
+            Step(description, func=lambda: _write_file(path, new, root), undo=lambda: _write_file(path, old, root)),
+            *_rebuild_steps(settings, root),
         ],
+        root=root,
     )
 
 
@@ -280,21 +380,25 @@ def update_system(settings: Settings) -> Job:
         raise ActionError("Updating channel-based systems isn't supported yet")
     lock = settings.flake / "flake.lock"
     old_lock = lock.read_text() if lock.exists() else None
+    root = RootSession()
     return Job(
         "Update the system",
         [
+            _authenticate(root),
             Step(
                 "Update flake inputs",
                 argv=["nix", "flake", "update", "--flake", str(settings.flake)],
-                undo=(lambda: _write_file(lock, old_lock)) if old_lock is not None else None,
+                undo=(lambda: _write_file(lock, old_lock, root)) if old_lock is not None else None,
             ),
-            *_rebuild_steps(settings),
+            *_rebuild_steps(settings, root),
         ],
+        root=root,
     )
 
 
 def rebuild(settings: Settings) -> Job:
-    return Job("Rebuild the system", _rebuild_steps(settings))
+    root = RootSession()
+    return Job("Rebuild the system", [_authenticate(root), *_rebuild_steps(settings, root)], root=root)
 
 
 # ---- Flatpak ----
@@ -323,6 +427,15 @@ def update_flatpaks(scopes: list[str]) -> Job:
         "Update Flatpak apps",
         [Step(f"Update {'your' if s == 'user' else 'system'} Flatpak apps",
               argv=["flatpak", "update", "-y", "--noninteractive", f"--{s}"]) for s in scopes],
+    )
+
+
+def update_flatpak(app_id: str, installation: str = "user", name: str | None = None) -> Job:
+    scope = "--system" if installation == "system" else "--user"
+    name = name or app_id
+    return Job(
+        f"Update {name}",
+        [Step(f"Update {name}", argv=["flatpak", "update", "-y", "--noninteractive", scope, app_id])],
     )
 
 

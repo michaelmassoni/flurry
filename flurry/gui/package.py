@@ -473,9 +473,17 @@ class FlathubPage(DetailPage):
             return
         installed = state.flatpak(self.app_id)
         if installed is not None:
+            new_version = state.flatpak_updates.get((self.app_id, installed.installation))
+            update_available = (self.app_id, installed.installation) in state.flatpak_updates
+            if update_available:
+                update = _pill("Update", "suggested-action")
+                update.connect("clicked", lambda _b: self.window.run_job(
+                    actions.update_flatpak(self.app_id, installed.installation, name=self.info.name),
+                    self.key, f"{self.info.name} was updated"))
+                self.actions.append(update)
             app = desktop_app(self.app_id)
             if app is not None:
-                open_button = _pill("Open", "suggested-action")
+                open_button = _pill("Open", None if update_available else "suggested-action")
                 open_button.connect("clicked", lambda _b: self.launch(app, self.info.name))
                 self.actions.append(open_button)
             remove = _pill("Remove", "destructive-action")
@@ -484,7 +492,10 @@ class FlathubPage(DetailPage):
                 lambda: self._remove(installed.installation)))
             self.actions.append(remove)
             where = "for your user" if installed.installation == "user" else "system-wide"
-            self.state_label.set_label(f"Installed {where} with Flatpak")
+            label = f"Installed {where} with Flatpak"
+            if update_available:
+                label += f" · {new_version} available" if new_version else " · an update is available"
+            self.state_label.set_label(label)
             return
         menu = Gio.Menu()
         menu.append("Install System-Wide", "pkg.install-system")

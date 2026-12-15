@@ -41,7 +41,7 @@ def test_failure_without_error_lines_uses_exit_status():
 
 
 def test_password_failures():
-    switch = "==> Switch to the new system (asks for your password)"
+    switch = "==> Ask for your password"
     assert explain_failure([switch, "error: pkexec exited with status 126"]) == "Cancelled: the password prompt was dismissed"
     assert explain_failure([switch, "error: pkexec exited with status 127"]) == "Not allowed: the password wasn't accepted"
     agent = [switch, "Error executing command as another user: No authentication agent found.",

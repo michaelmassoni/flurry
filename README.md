@@ -20,7 +20,7 @@ A software center for NixOS, built with Python, [GTK4](https://www.gtk.org/) and
 Flurry finds, installs and updates software on NixOS: packages from nixpkgs, for your user or system-wide, and optionally apps from Flathub.
 
 - **Fast:** it opens in about a second and searches as you type in milliseconds. The package list is a small search index built from the `packages.json` that [channels.nixos.org](https://channels.nixos.org) publishes for your channel, and it's rebuilt in the background, in about 10 seconds, when your channel moves on.
-- **Safe system changes:** installing system-wide adds the package to `environment.systemPackages` in your configuration, keeping your formatting and comments, builds the new system as you, and only then asks for your password to switch to it. If the build fails, the change to your configuration is undone.
+- **Safe system changes:** installing system-wide adds the package to `environment.systemPackages` in your configuration, keeping your formatting and comments, builds the new system as you, then switches to it. Your password is asked for once, when you click Install, so you can walk away from a long build. If the build fails, the change to your configuration is undone.
 - **App details:** icons, screenshots and descriptions come from AppStream data for nixpkgs. With Flathub turned on, nixpkgs packages that have no app details of their own (Firefox, Obsidian…) use Flathub's.
 - **Flathub:** search also finds apps from Flathub, including ones nixpkgs doesn't have. Installed Flatpaks and their updates are listed alongside your other software. Off by default; turn it on in Preferences.
 
@@ -39,7 +39,7 @@ Flurry started as a rewrite of [Nix Software Center](https://github.com/snowfall
 
 ## Installation on NixOS
 
-Installing or removing system packages builds the new system as you, then switches to it as root through `pkexec` and a small helper that can do nothing else. Recent NixOS releases no longer install a setuid `pkexec` by default, so enable it in your configuration:
+Installing or removing system packages asks for your password first, then builds the new system as you and switches to it as root, through `pkexec` and a small helper that can do nothing else. Recent NixOS releases no longer install a setuid `pkexec` by default, so enable it in your configuration:
 
 ```nix
 security.polkit.enablePkexecWrapper = true;
