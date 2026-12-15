@@ -135,7 +135,7 @@ flurry index build                # rebuild the package list now
 
 ## Known limitations
 
-- App details come from [snowfallorg/nixos-appstream-data](https://github.com/snowfallorg/nixos-appstream-data), last generated in February 2026, so newer apps have no icons or screenshots unless Flathub has them. Flurry will generate its own AppStream data in a future release.
+- App details are generated from the binary cache, which has no unfree packages. Unfree apps get their icon, screenshots and description from Flathub where it has them.
 - Updating a channel-based (non-flake) system isn't done by the app: run `sudo nixos-rebuild switch --upgrade`.
 - Packages listed in your configuration in ways other than plain names (`inputs.foo.packages.${system}.default`, `(foo.override { … })`) are left alone: they aren't listed and can't be removed from the app.
 
@@ -180,7 +180,7 @@ The code is licensed under the [GPLv3](LICENSE).
 
 The app icon and view icons contain assets from the [NixOS logo](https://github.com/NixOS/nixos-artwork/tree/master/logo), licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/), and from [GNOME Software](https://gitlab.gnome.org/GNOME/gnome-software/-/tree/main/data/icons/hicolor/scalable), licensed under [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-App icons, screenshots and descriptions shown in the app come from [snowfallorg/nixos-appstream-data](https://github.com/snowfallorg/nixos-appstream-data) and keep the licenses stated in each app's metadata.
+App icons, screenshots and descriptions come from [flurry-appstream](https://github.com/michaelmassoni/flurry-appstream). It generates them weekly from the apps' own metadata in nixpkgs, and each keeps the license its metadata states. Flurry downloads them into `~/.cache/flurry/appstream` when it updates the package list; set `FLURRY_APPSTREAM_DIR` to a `swcatalog` directory to use another copy.
 
 [builtwithnix badge]: https://img.shields.io/badge/Built%20With-Nix-41439A?style=for-the-badge&logo=nixos&logoColor=white
 [builtwithnix]: https://builtwithnix.org/

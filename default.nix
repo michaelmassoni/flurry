@@ -1,23 +1,6 @@
 {
   pkgs ? import <nixpkgs> { },
   lib ? pkgs.lib,
-  appstream-data ? (
-    let
-      src = pkgs.fetchFromGitHub {
-        owner = "snowfallorg";
-        repo = "nixos-appstream-data";
-        rev = "df1a03d7d838026f3c70ca18b1d8867f605ed51c";
-        hash = "sha256-uXNpJv687gJMITVYsfuGOywoElKxEcZMRd6HYVHFu24=";
-      };
-    in
-    pkgs.symlinkJoin {
-      name = "nixos-appstream-data-all";
-      paths = map (section: pkgs.callPackage "${src}/default.nix" { inherit section; }) [
-        "nixos-unstable"
-        "nixos-unstable-unfree"
-      ];
-    }
-  ),
 }:
 let
   inherit (pkgs) python3;
@@ -93,7 +76,6 @@ python3.pkgs.buildPythonApplication {
       --set FLURRY_APP_ID ${appId}
       --prefix XDG_DATA_DIRS : $out/share
       --set FLURRY_HELPER $out/libexec/flurry-helper
-      --set FLURRY_APPSTREAM_DIR ${appstream-data}/share/swcatalog
       --set FLURRY_NIX_GRAMMAR ${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
     )
   '';

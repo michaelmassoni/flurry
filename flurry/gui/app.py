@@ -64,7 +64,7 @@ class Application(Adw.Application):
         # Flurry started as a rewrite of Nix Software Center; credit it and the app data it relies on
         about.add_acknowledgement_section(
             "Based On", ["Nix Software Center by Victor Fuentes https://github.com/snowfallorg/nix-software-center"])
-        about.add_acknowledgement_section("App Data", ["Snowfall https://github.com/snowfallorg/nixos-appstream-data"])
+        about.add_acknowledgement_section("App Data", ["flurry-appstream https://github.com/michaelmassoni/flurry-appstream"])
         about.present(self.window)
 
 

@@ -8,6 +8,7 @@ working until they reopen.
 
 import io
 import json
+import logging
 import os
 import sqlite3
 import time
@@ -20,8 +21,10 @@ from typing import BinaryIO, Callable, Iterator
 import brotli
 import ijson
 
-from .. import appstream, paths, system
+from .. import appdata, appstream, paths, system
 from . import SCHEMA_VERSION
+
+log = logging.getLogger(__name__)
 
 CHANNELS_URL = "https://channels.nixos.org"
 USER_AGENT = "flurry"
@@ -278,8 +281,8 @@ def build_index(
     return BuildStats(counter[0], app_count, time.monotonic() - start)
 
 
-def current_release(dest: Path) -> str | None:
-    """The release the index at `dest` was built from, if it is usable."""
+def index_info(dest: Path) -> dict[str, str] | None:
+    """The info table of the index at `dest`, if it is usable."""
     if not dest.exists():
         return None
     try:
@@ -292,7 +295,12 @@ def current_release(dest: Path) -> str | None:
         return None
     if rows.get("schema_version") != str(SCHEMA_VERSION):
         return None
-    return rows.get("release")
+    return rows
+
+
+def current_release(dest: Path) -> str | None:
+    """The release the index at `dest` was built from, if it is usable."""
+    return (index_info(dest) or {}).get("release")
 
 
 @dataclass
@@ -308,21 +316,46 @@ def update_index(
     force: bool = False,
     progress: Callable[[str], None] | None = None,
 ) -> UpdateResult:
-    """Rebuilds the index if its channel has a newer release (or if forced). Raises OfflineError."""
+    """Rebuilds the index if its channel has a newer release or there are newer app details
+    (or if forced). Raises OfflineError if the channel can't be reached; app details that
+    can't be downloaded only leave the current ones in use."""
     say = progress or (lambda _msg: None)
     dest = dest or paths.index_path()
     channels = channels or system.candidate_channels(system.detect())
     say("Checking for a new package list")
     release = resolve_release(channels)
-    if not force and current_release(dest) == release.name:
+
+    # App details: the newest downloaded catalog, unless FLURRY_APPSTREAM_DIR points elsewhere
+    fetched = catalog = None
+    if os.environ.get("FLURRY_APPSTREAM_DIR"):
+        swcatalog = paths.appstream_override()
+        data_id = f"dir:{swcatalog}" if swcatalog else ""
+    else:
+        try:
+            fetched = appdata.fetch(say)
+        except appdata.AppDataError as e:
+            log.warning("%s", e)
+        catalog = fetched or appdata.current()
+        swcatalog = catalog.swcatalog if catalog else None
+        data_id = catalog.id if catalog else ""
+
+    info = index_info(dest) or {}
+    if not force and info.get("release") == release.name and info.get("appstream", "") == data_id:
         return UpdateResult(release, False)
     say(f"Downloading the package list for {release.name}")
-    with open_packages_json(release) as src:
-        stats = build_index(
-            src,
-            dest,
-            {"channel": release.channel, "release": release.name},
-            paths.appstream_dir(),
-            progress,
-        )
+    try:
+        with open_packages_json(release) as src:
+            stats = build_index(
+                src,
+                dest,
+                {"channel": release.channel, "release": release.name, "appstream": data_id},
+                swcatalog,
+                progress,
+            )
+    except BaseException:
+        if fetched is not None:
+            appdata.discard(fetched)
+        raise
+    if fetched is not None:
+        appdata.activate(fetched)
     return UpdateResult(release, True, stats)

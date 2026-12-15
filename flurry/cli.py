@@ -55,7 +55,7 @@ def cmd_index_build(args) -> None:
         stats = result.stats
     print(f"Indexed {stats.packages} packages and {stats.apps} apps in {stats.seconds:.1f} s → {dest}")
     if paths.appstream_dir() is None:
-        print("Note: FLURRY_APPSTREAM_DIR is not set, so there are no app details.", file=sys.stderr)
+        print("Note: there are no app details: they couldn't be downloaded.", file=sys.stderr)
 
 
 def cmd_index_status(_args) -> None:
