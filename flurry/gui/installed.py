@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Callable
 
 from gi.repository import Adw, GLib, Gtk
 
-from ..core import actions
+from ..core import actions, flakeinputs
 from ..core.configedit import ConfigEditError
 from .images import set_summary_icon
 
@@ -24,6 +24,11 @@ def _icon_for(window: MainWindow, attr: str | None, size: int = 32) -> Gtk.Image
         image.set_from_icon_name("package-x-generic-symbolic")
         image.add_css_class("dim-label")
     return image
+
+
+def _input_subtitle(u: flakeinputs.InputUpdate) -> str:
+    since = f" since {u.locked_date:%-d %b %Y}" if u.locked_date else ""
+    return f"Flake input: new commits{since} ({u.locked[:7]} → {u.latest[:7]})"
 
 
 def _flatpak_icon(app_id: str, size: int = 32) -> Gtk.Image:
@@ -224,7 +229,7 @@ class UpdatesView(_ListView):
             system.set_description("Updating gets the newest packages for every input of your flake, then "
                                    "rebuilds. You can go back to the previous version from the boot menu.")
             update = Gtk.Button(label="Update System", valign=Gtk.Align.CENTER,
-                                css_classes=["suggested-action"] if system_updates else [])
+                                css_classes=["suggested-action"] if system_updates or state.flake_updates else [])
             update.set_sensitive("update:system" not in state.busy)
             update.connect("clicked", lambda _b: self._update_system())
             system.set_header_suffix(update)
@@ -234,7 +239,10 @@ class UpdatesView(_ListView):
         for u in sorted(system_updates, key=lambda u: names.get(u.attr, u.attr).lower()):
             system.add(self.row(names.get(u.attr, u.attr), f"{u.installed} → {u.available}",
                                 _icon_for(window, u.attr), False, lambda a=u.attr: window.open_attr(a)))
-        if not system_updates:
+        flake_updates = state.flake_updates if settings.flake is not None else []
+        for u in sorted(flake_updates, key=lambda u: u.name.lower()):
+            system.add(self.row(u.name, _input_subtitle(u), _icon_for(window, None), False, None))
+        if not system_updates and not flake_updates:
             system.add(Adw.ActionRow(title="No package updates in the package list", css_classes=["dim-label"]))
         self.groups.append(system)
 

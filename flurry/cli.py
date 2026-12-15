@@ -8,7 +8,7 @@ import textwrap
 import time
 from pathlib import Path
 
-from .core import actions, configedit, installed, paths, settings, updates
+from .core import actions, configedit, flakeinputs, installed, paths, settings, updates
 from .core.index import build
 from .core.index.query import CATEGORIES, Index, IndexMissing
 
@@ -171,6 +171,13 @@ def cmd_updates(_args) -> None:
         print(f"{title}: {len(ups)} updates")
         for u in ups:
             print(f"  {u.name:<36} {u.installed} → {u.available}")
+    if s.flake is not None:
+        items = flakeinputs.read_inputs(s.flake)
+        inputs_up = flakeinputs.updates(items, flakeinputs.latest_revs(items))
+        print(f"Flake inputs: {len(inputs_up)} updates")
+        for u in inputs_up:
+            since = f"  (locked {u.locked_date:%Y-%m-%d})" if u.locked_date else ""
+            print(f"  {u.name:<36} {u.locked[:7]} → {u.latest[:7]}{since}")
 
 
 def cmd_config(args) -> None:

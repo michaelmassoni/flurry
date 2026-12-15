@@ -39,7 +39,7 @@ assert set(CATEGORY_LABELS) == set(CATEGORIES)
 RECOMMENDED = 12
 SEARCH_LIMIT = 200
 FLATHUB_LIMIT = 40
-FLATPAK_CHECK_INTERVAL = 6 * 3600  # seconds between Flatpak update checks while the app is open
+FLATPAK_CHECK_INTERVAL = 6 * 3600  # seconds between Flatpak and flake input update checks while the app is open
 
 
 def current_desktop() -> str | None:
@@ -309,6 +309,7 @@ class MainWindow(Adw.ApplicationWindow):
     def settings_changed(self, flatpak_changed: bool) -> None:
         """After Preferences saved a change."""
         self.state.reload()
+        self.state.check_flake_updates()  # the flake may be a different one
         if flatpak_changed:
             if self.flathub.enabled:
                 self.flathub.clear()
@@ -328,6 +329,7 @@ class MainWindow(Adw.ApplicationWindow):
             if self.state.settings.flatpak:
                 self.flathub.load()
                 self.state.check_flatpak_updates()
+            self.state.check_flake_updates()
             GLib.timeout_add_seconds(FLATPAK_CHECK_INTERVAL, self._periodic_flatpak_check)
             if check_for_update:
                 self.update_index(manual=False)
@@ -342,11 +344,13 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _periodic_flatpak_check(self) -> bool:
         self.state.check_flatpak_updates()
+        self.state.check_flake_updates()
         return GLib.SOURCE_CONTINUE
 
     def check_for_updates(self) -> None:
-        """A newer package list, Flatpak updates and the Flathub catalog."""
+        """A newer package list, newer flake inputs, Flatpak updates and the Flathub catalog."""
         self.update_index(manual=True)
+        self.state.check_flake_updates()
         if self.state.settings.flatpak:
             self.state.check_flatpak_updates()
             self.flathub.load(refresh=True)
@@ -416,6 +420,8 @@ class MainWindow(Adw.ApplicationWindow):
             self.state.reload()
             if key.startswith("flathub:") or key == "update:flatpak":
                 self.state.check_flatpak_updates()
+            if key == "update:system":
+                self.state.check_flake_updates()
             if ok:
                 self.toast(success)
 

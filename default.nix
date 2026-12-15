@@ -44,7 +44,10 @@ python3.pkgs.buildPythonApplication {
     libadwaita
   ];
 
-  nativeCheckInputs = [ python3.pkgs.pytestCheckHook ];
+  nativeCheckInputs = [
+    python3.pkgs.pytestCheckHook
+    pkgs.git
+  ];
   preCheck = ''
     export FLURRY_NIX_GRAMMAR=${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
   '';
@@ -77,6 +80,8 @@ python3.pkgs.buildPythonApplication {
       --prefix XDG_DATA_DIRS : $out/share
       --set FLURRY_HELPER $out/libexec/flurry-helper
       --set FLURRY_NIX_GRAMMAR ${pkgs.tree-sitter-grammars.tree-sitter-nix}/parser
+      # For checking flake inputs; after the system's PATH, so its own git and settings come first
+      --suffix PATH : ${lib.makeBinPath [ pkgs.git ]}
     )
   '';
 

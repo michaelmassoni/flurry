@@ -8,7 +8,7 @@ import threading
 
 from gi.repository import GObject
 
-from ..core import flathub, installed, settings
+from ..core import flakeinputs, flathub, installed, settings
 from ..core.configedit import ConfigEditError
 from ..core.flathub import CatalogApp
 from ..core.index.query import Index, IndexMissing, Summary
@@ -41,11 +41,14 @@ class InstalledState(GObject.Object):
         self.updates: list[Update] = []  # system and user packages
         self.flatpak_updates: dict[tuple[str, str], str] = {}  # (app ID, installation) -> version
         self.flatpak_updates_checked = False
+        self.flake_updates: list[flakeinputs.InputUpdate] = []  # flake inputs with newer commits
+        self._flake_latest: dict[str, tuple[str, str]] = {}  # the last answers from the inputs' remotes
         self.config_error: str | None = None
         self.busy: set[str] = set()  # attrs ("flathub:<id>" for Flatpaks, "update:<kind>") with a job running
         self._loading = False
         self._reload_again = False
         self._checking_flatpaks = False
+        self._checking_flake = False
 
     # ---- derived ----
 
@@ -66,7 +69,7 @@ class InstalledState(GObject.Object):
         return next((f for f in self.flatpaks if f.app_id == app_id), None)
 
     def update_count(self) -> int:
-        return len(self.updates) + len(self.flatpak_updates)
+        return len(self.updates) + len(self.flatpak_updates) + len(self.flake_updates)
 
     # ---- loading ----
 
@@ -80,7 +83,10 @@ class InstalledState(GObject.Object):
     def _load(self) -> None:
         conf = settings.load()
         result = dict(system_packages=[], profile=[], env_packages=[], flatpaks=[], summaries={}, updates=[],
-                      config_error=None)
+                      flake_updates=[], config_error=None)
+        if conf.flake is not None:
+            # Offline: compares flake.lock as it is now with the last answers from the remotes
+            result["flake_updates"] = flakeinputs.updates(flakeinputs.read_inputs(conf.flake), self._flake_latest)
         index = _open_index()
         try:
             result["system_packages"] = installed.system_packages(conf, index)
@@ -133,6 +139,26 @@ class InstalledState(GObject.Object):
         self._checking_flatpaks = False
         self.flatpak_updates = found
         self.flatpak_updates_checked = True
+        self.emit("changed")
+
+    def check_flake_updates(self) -> None:
+        """Asks the remotes of the system flake's inputs for newer commits (needs the network)."""
+        flake = settings.load().flake  # not self.settings, which may be about to change
+        if flake is None or self._checking_flake:
+            return
+        self._checking_flake = True
+
+        def work():
+            latest = flakeinputs.latest_revs(flakeinputs.read_inputs(flake))
+            # flake.lock is read again: it may have changed while the remotes were asked
+            on_main(self._flake_updates_loaded, latest, flakeinputs.updates(flakeinputs.read_inputs(flake), latest))
+
+        threading.Thread(target=work, name="flurry-flake-updates", daemon=True).start()
+
+    def _flake_updates_loaded(self, latest: dict, found: list) -> None:
+        self._checking_flake = False
+        self._flake_latest = latest
+        self.flake_updates = found if self.settings.flake is not None else []
         self.emit("changed")
 
     def set_busy(self, key: str, busy: bool) -> None:
